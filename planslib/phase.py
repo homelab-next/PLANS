@@ -746,6 +746,7 @@ class Builder:
             for prefix in top:
                 if isinstance(ident, str) and ident.startswith(prefix + "-"):
                     top[prefix] = max(top[prefix], number_of(ident))
+        self.top = top
         for spec in sorted(specs, key=lambda s: (s.kind, s.goal or "", s.key)):
             k = (spec.goal if spec.kind != LIMIT else None, spec.key)
             spec.old_id = index.pop(k, None)
@@ -1009,6 +1010,8 @@ class Builder:
                 if oi.get("state") == "retired":
                     final[sid] = oi
                     continue
+                if str(oi.get("detail", "")).startswith("proposal:"):
+                    continue
                 gone = self.retire_cause(oi)
                 if gone is not None:
                     final[sid] = {**oi, "state": "retired"}
@@ -1025,9 +1028,90 @@ class Builder:
             if sid not in self.old_items or not self.revised:
                 causes.setdefault(sid, self.sort_causes([c for _, c in s.rests if c]
                                                         + (s.src.get("text", []) if s.kind == COLLECTION else [])))
+        self.proposals(final, causes)
+        self.decide(final, causes)
         self.final, self.causes, self.kept, self.order_ids = final, causes, kept, order_ids
         self.fresh = fresh
         return self.data()
+
+    # -- lessons and decisions
+    def proposals(self, final, causes):
+        """A proposal of LEARN addressed to plans is a proposed step: it waits for a person; nothing is applied from it."""
+        held = {}
+        for oid, oi in self.old_items.items():
+            d = oi.get("detail")
+            if self.revised and isinstance(d, str) and d.startswith("proposal:") and oi["kind"] == STEP:
+                held[d] = oi
+                final[oid] = oi
+        if self.revised:
+            for row in self.old["proposed"]:
+                if row["id"] in final and final[row["id"]].get("state") == "proposed":
+                    self.proposed[row["id"]] = row
+        for inp, doc in self.loaded.documents_of("learn"):
+            for item in doc.get("items", []):
+                shown = {r.get("label"): r.get("text") for r in item.get("shown", []) if isinstance(r, dict)} if isinstance(item.get("shown"), list) else {}
+                if not (isinstance(item, dict) and item.get("kind") == "proposal" and item.get("state") == "current"
+                        and isinstance(item.get("id"), str) and shown.get("For") == TOKEN):
+                    continue
+                self.used.add(inp.sha256)
+                key = "proposal:" + item["id"]
+                if key in held or any(oi.get("detail") == key for oi in self.old_items.values()):
+                    continue                        # taken, or rejected, or still waiting: nothing is proposed again
+                self.top["STEP"] += 1
+                ident = f"STEP-{self.top['STEP']:04d}"
+                text = self.ctx.text(item.get("text"), inp.name, 300)
+                new = phasedoc.new_item(ident, STEP, text, state="proposed", rests_on=[{"input": inp.sha256, "id": item["id"]}], detail=key,
+                                        group="Proposed by a lesson", carried=True,
+                                        shown=[{"label": "Proposed by", "text": inp.name}])
+                new["sha256"] = phasedoc.item_sha256(new)
+                final[ident] = new
+                cause_row = upstream(inp, item["id"])
+                self.proposed[ident] = {"id": ident, "item": None, "change": "added", "text": text, "cause": cause_row, "carried": True}
+
+    def decide(self, final, causes):
+        held = {}
+        for inp, rec in self.loaded.records(records.DECISION):
+            if isinstance(rec.get("id"), str) and PLAIN.fullmatch(rec["id"]):
+                held.setdefault(rec["id"], []).append(inp)
+        twice = {i for i, many in held.items() if len(many) > 1}
+        for ident in sorted(twice):
+            for inp in held[ident]:
+                self.ctx.skip(inp, "its ID is also another record's: neither is used", False)
+        for inp, rec in sorted(self.loaded.records(records.DECISION), key=lambda p: (p[1].get("made_at") or "", p[0].sha256)):
+            found = records.problems(rec, self.reg)
+            if found:
+                self.ctx.skip(inp, "the decision is not whole: " + found[0], True)
+                continue
+            about = rec["about"]
+            if library_of(about["library"]) != TOKEN:
+                self.ctx.skip(inp, "a decision about another module", False)
+                continue
+            if rec["id"] in twice:
+                continue
+            self.used.add(inp.sha256)
+            mark = {"kind": "decision", "input": inp.sha256, "id": rec["id"]}
+            if not records.counts(rec)[0]:
+                self.ctx.skip(inp, "counts for nothing: " + records.counts(rec)[1], False)
+                self.ctx.read.append({**mark, "effect": "counts-for-nothing"})
+                continue
+            now = final.get(about["item"])
+            row = self.proposed.get(about.get("proposal"))
+            fits = now is not None and (about["item_sha256"] == now["sha256"] or (row is not None and row["item"] is None and row["id"] == about["item"]))
+            if not fits or (now["state"] == "retired" and rec["decision"] == "accept"):
+                self.ctx.read.append({**mark, "effect": "stale"})
+                continue
+            before = now["state"]
+            if rec["decision"] == "accept":
+                if now["state"] == "proposed":
+                    final[about["item"]] = {**now, "state": "current"}
+            elif now["state"] != "retired":
+                final[about["item"]] = {**now, "state": "retired"}
+            after = final[about["item"]]["state"]
+            if row is not None and (rec["decision"] == "reject" or after != before):
+                del self.proposed[row["id"]]
+            if after != before:
+                causes[about["item"]] = [{**mark, "name": inp.name}]
+            self.ctx.read.append({**mark, "effect": "applied" if after != before else "nothing-to-change"})
 
     def data(self):
         ctx, final = self.ctx, self.final
@@ -1062,7 +1146,7 @@ class Builder:
         rest = [final[i] for i in sorted(final) if i not in done and final[i]["kind"] != LIMIT]
         limits = [final[i] for i in sorted(final) if i not in done and final[i]["kind"] == LIMIT]
         items = items + rest + limits
-        live = [i for i in items if i["kind"] == STEP and i["state"] == "current"]
+        live = [i for i in items if i["kind"] == STEP and i["state"] == "current" and not str(i.get("detail", "")).startswith("proposal:")]
         self.items = items
         data = {
             "library": TOKEN, "version": __version__, "case": self.case, "made_at": self.made_at,
