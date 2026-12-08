@@ -702,6 +702,7 @@ def _check_items(fold, rep, snaps):
         _note_wording(rep, file, rec, _expected_item_gaps(rec), GAP_PATTERNS, DEFAULT_PATTERNS, expect_defaults)
         _reference_rows(rep, file, rec, snaps)
     _cycles(fold, rep, "item", "waits_for", "N41", "waits_for makes a cycle")
+    _cycles(fold, rep, "item", "replaces", "N34", "replaces makes a cycle")
 
 
 def _cycles(fold, rep, kind, field, code, message):
