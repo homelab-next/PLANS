@@ -1,0 +1,25 @@
+{
+ "content_sha256": "1ecab20417f062ffc9a92b2f9d850c68c4415b1cae5ea181e12ed887c6826c7d",
+ "items": [
+  {
+   "id": "T1003",
+   "kind": "record",
+   "sections": [],
+   "sha256": "36f21622aad7aca6da17ca008612cb522b7e8844fae8d92a22b95ebdac582e7d",
+   "status": "drafted",
+   "title": "T1003"
+  },
+  {
+   "id": "T1059",
+   "kind": "record",
+   "sections": [],
+   "sha256": "abf293cfd4fcf9f79e4d29fb125c1005224d8897cf881254d74d477b66c7575e",
+   "status": "drafted",
+   "title": "T1059"
+  }
+ ],
+ "library": "hunt",
+ "schema": "library-catalogue/1",
+ "version": "1.0.0",
+ "vocab": {}
+}

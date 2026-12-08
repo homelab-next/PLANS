@@ -1,0 +1,55 @@
+{
+ "aligns": [
+  "goals:OBJ-0001"
+ ],
+ "by_model": false,
+ "collect_by": null,
+ "collector": null,
+ "content_hash": "1ff757ac63525ba429589e40b2d299711487420c54dbab0f32f81fd2c1d715bb",
+ "created": "2026-01-10",
+ "defaults": [],
+ "due": "2026-03-01",
+ "effort": 2,
+ "effort_reason": null,
+ "gap_notes": [],
+ "id": "PLN-0001",
+ "impact": 4,
+ "impact_reason": "It closes the largest known blind spot.",
+ "kind": "work",
+ "links": [
+  "hunt:T1003"
+ ],
+ "owner": "Detection Engineer",
+ "question": null,
+ "reference_checks": [
+  {
+   "catalogue": {
+    "content_sha256": "1ecab20417f062ffc9a92b2f9d850c68c4415b1cae5ea181e12ed887c6826c7d",
+    "library": "hunt",
+    "version": "1.0.0"
+   },
+   "checked": true,
+   "item_sha256": "36f21622aad7aca6da17ca008612cb522b7e8844fae8d92a22b95ebdac582e7d",
+   "reason": null,
+   "ref": "hunt:T1003"
+  },
+  {
+   "catalogue": {
+    "content_sha256": "bf6c24608a5712c26ade56023bb317e92c9591e4540a84124df494387cd90b93",
+    "library": "goals",
+    "version": "1.0.0"
+   },
+   "checked": true,
+   "item_sha256": "a8154de850ed90ee97208236e57e4abfc65d9b9ce198d20bf5d8efd971f7aee4",
+   "reason": null,
+   "ref": "goals:OBJ-0001"
+  }
+ ],
+ "replaces": null,
+ "schema": "plans-item/1",
+ "source": null,
+ "title": "Write the detection for credential dumping",
+ "urgency": 5,
+ "urgency_reason": null,
+ "waits_for": []
+}

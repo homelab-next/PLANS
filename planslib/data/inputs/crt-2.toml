@@ -1,0 +1,6 @@
+schema = "plans-criteria/1"
+w_impact = 3
+w_urgency = 4
+w_effort = 12
+default_effort = 2
+replaces = "CRT-0001"

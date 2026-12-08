@@ -1,0 +1,9 @@
+schema = "plans-item/1"
+title = "Publish the weekly summary"
+owner = "Analyst"
+due = "2026-05-01"
+aligns = ["goals:OBJ-0001"]
+waits_for = ["PLN-0004"]
+impact = 2
+urgency = 2
+effort = 1

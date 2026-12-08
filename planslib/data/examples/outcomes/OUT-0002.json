@@ -1,0 +1,15 @@
+{
+ "by": "Programme Director",
+ "content_hash": "4c280c9271d67d3e72e0871ac60aae374c399b56319bbb988ad22d4ff42ae6cb",
+ "created": "2026-02-04",
+ "date": "2026-02-02",
+ "defaults": [],
+ "evidence": [],
+ "gap_notes": [],
+ "id": "OUT-0002",
+ "item": "PLN-0010",
+ "item_sha256": "a38890e946f2e283d4775f9e276e82218d618f4ebd3a67327710b65fce08afd2",
+ "outcome": "dropped",
+ "replaces": null,
+ "schema": "plans-outcome/1"
+}

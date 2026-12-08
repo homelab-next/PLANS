@@ -1,0 +1,8 @@
+schema = "plans-item/1"
+title = "Replace the old report script"
+owner = "Analyst"
+due = "2026-01-31"
+aligns = ["goals:OBJ-0003"]
+impact = 2
+urgency = 3
+effort = 2

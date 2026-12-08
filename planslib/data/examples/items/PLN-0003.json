@@ -1,0 +1,48 @@
+{
+ "aligns": [
+  "goals:OBJ-0002"
+ ],
+ "by_model": false,
+ "collect_by": null,
+ "collector": null,
+ "content_hash": "969ab72138d275189ad2d50d407a49442fd9bbb1c62f457212b8f9f96fc49684",
+ "created": "2026-01-10",
+ "defaults": [
+  "impact: 3 (default from criteria)",
+  "urgency: 3 (default from criteria)",
+  "effort: 3 (default from criteria)"
+ ],
+ "due": null,
+ "effort": null,
+ "effort_reason": null,
+ "gap_notes": [
+  "item has no owner"
+ ],
+ "id": "PLN-0003",
+ "impact": null,
+ "impact_reason": null,
+ "kind": "work",
+ "links": [],
+ "owner": null,
+ "question": null,
+ "reference_checks": [
+  {
+   "catalogue": {
+    "content_sha256": "bf6c24608a5712c26ade56023bb317e92c9591e4540a84124df494387cd90b93",
+    "library": "goals",
+    "version": "1.0.0"
+   },
+   "checked": true,
+   "item_sha256": "ff44e69281b050e513c6ce2f0f1c75bc879b6f913ee8f4afb923433b9621f662",
+   "reason": null,
+   "ref": "goals:OBJ-0002"
+  }
+ ],
+ "replaces": null,
+ "schema": "plans-item/1",
+ "source": null,
+ "title": "Tidy the playbook index",
+ "urgency": null,
+ "urgency_reason": null,
+ "waits_for": []
+}

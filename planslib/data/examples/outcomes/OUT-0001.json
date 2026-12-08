@@ -1,0 +1,18 @@
+{
+ "by": "Analyst",
+ "content_hash": "6cd760e4c556598d8fa11dd4a65f95cb886e8315c47ca62e78a73fd6f2f20c13",
+ "created": "2026-02-04",
+ "date": "2026-01-30",
+ "defaults": [],
+ "evidence": [
+  "sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+  "ticket:EX-1001"
+ ],
+ "gap_notes": [],
+ "id": "OUT-0001",
+ "item": "PLN-0009",
+ "item_sha256": "c849d5bf18927b0dfdb48c2f498c98ab8fdaefbbf21dcb86e9b7e9dde0121826",
+ "outcome": "done",
+ "replaces": null,
+ "schema": "plans-outcome/1"
+}

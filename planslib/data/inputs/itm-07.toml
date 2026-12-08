@@ -1,0 +1,5 @@
+schema = "plans-item/1"
+kind = "collection"
+title = "Collect the badge logs"
+aligns = ["goals:OBJ-0003"]
+question = "asq:ASQ-0002"

@@ -1,0 +1,33 @@
+{
+ "content_sha256": "babf319ad6909ea3a3f4ebaff2269456a1a62fa58c602c25387a7414983d3099",
+ "items": [
+  {
+   "id": "ASQ-0001",
+   "kind": "record",
+   "sections": [],
+   "sha256": "1f78b23edb1ece53abd3aefd941fb71e1a840711756af42e964334ddca27bc53",
+   "status": "drafted",
+   "title": "ASQ-0001"
+  },
+  {
+   "id": "ASQ-0002",
+   "kind": "record",
+   "sections": [],
+   "sha256": "d30bc53b3bd188b55fc69385339e62ca80152f3477515f002c82479a491a5f2c",
+   "status": "drafted",
+   "title": "ASQ-0002"
+  },
+  {
+   "id": "ASQ-0003",
+   "kind": "record",
+   "sections": [],
+   "sha256": "9aafedb415216d4f44f8739acfb0828c603137ff2935a53679ef034e59ee2cc4",
+   "status": "drafted",
+   "title": "ASQ-0003"
+  }
+ ],
+ "library": "asq",
+ "schema": "library-catalogue/1",
+ "version": "1.0.0",
+ "vocab": {}
+}

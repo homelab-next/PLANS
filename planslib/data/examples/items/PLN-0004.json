@@ -1,0 +1,44 @@
+{
+ "aligns": [
+  "goals:OBJ-0001"
+ ],
+ "by_model": false,
+ "collect_by": null,
+ "collector": null,
+ "content_hash": "072eb72f66532f515607af3b483635744ac9a400119c96c6a60d6b79aee2727c",
+ "created": "2026-01-10",
+ "defaults": [],
+ "due": "2026-04-15",
+ "effort": 3,
+ "effort_reason": null,
+ "gap_notes": [],
+ "id": "PLN-0004",
+ "impact": 5,
+ "impact_reason": null,
+ "kind": "work",
+ "links": [],
+ "owner": "Analyst",
+ "question": null,
+ "reference_checks": [
+  {
+   "catalogue": {
+    "content_sha256": "bf6c24608a5712c26ade56023bb317e92c9591e4540a84124df494387cd90b93",
+    "library": "goals",
+    "version": "1.0.0"
+   },
+   "checked": true,
+   "item_sha256": "a8154de850ed90ee97208236e57e4abfc65d9b9ce198d20bf5d8efd971f7aee4",
+   "reason": null,
+   "ref": "goals:OBJ-0001"
+  }
+ ],
+ "replaces": null,
+ "schema": "plans-item/1",
+ "source": null,
+ "title": "Build the triage dashboard",
+ "urgency": 4,
+ "urgency_reason": null,
+ "waits_for": [
+  "PLN-0001"
+ ]
+}

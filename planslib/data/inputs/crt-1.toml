@@ -1,0 +1,4 @@
+schema = "plans-criteria/1"
+w_impact = 2
+w_urgency = 4
+w_effort = 2

@@ -1,0 +1,11 @@
+schema = "plans-item/1"
+kind = "work"
+title = "Write the detection for credential dumping"
+owner = "Detection Engineer"
+due = "2026-03-01"
+links = ["hunt:T1003"]
+aligns = ["goals:OBJ-0001"]
+impact = 4
+urgency = 5
+effort = 2
+impact_reason = "It closes the largest known blind spot."

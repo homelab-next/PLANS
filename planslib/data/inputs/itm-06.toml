@@ -1,0 +1,13 @@
+schema = "plans-item/1"
+kind = "collection"
+title = "Collect the firewall change records"
+owner = "Data Steward"
+due = "2026-03-15"
+aligns = ["goals:OBJ-0003"]
+question = "asq:ASQ-0001"
+source = "path:fw-changes"
+collector = "Data Steward"
+collect_by = "2026-04-01"
+impact = 3
+urgency = 4
+effort = 2

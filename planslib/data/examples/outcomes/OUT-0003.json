@@ -1,0 +1,17 @@
+{
+ "by": "Data Steward",
+ "content_hash": "4e6530377b894277bb42fccc3ca6507ef482fa6c2a90302854b466eacc46e3b1",
+ "created": "2026-02-04",
+ "date": "2026-02-03",
+ "defaults": [],
+ "evidence": [
+  "ticket:EX-1002"
+ ],
+ "gap_notes": [],
+ "id": "OUT-0003",
+ "item": "PLN-0002",
+ "item_sha256": "7f809b804b129353fa259eda3a97a5aa72c6bc159180e4c53b5178087e0dfbd9",
+ "outcome": "blocked",
+ "replaces": null,
+ "schema": "plans-outcome/1"
+}

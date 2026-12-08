@@ -1,0 +1,9 @@
+schema = "plans-item/1"
+title = "Retire the pilot dashboard and its data feed"
+owner = "Analyst"
+due = "2026-06-30"
+aligns = ["goals:OBJ-0003"]
+impact = 2
+urgency = 2
+effort = 3
+replaces = "PLN-0011"

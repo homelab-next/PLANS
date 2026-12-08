@@ -1,0 +1,42 @@
+{
+ "aligns": [
+  "goals:OBJ-0003"
+ ],
+ "by_model": false,
+ "collect_by": null,
+ "collector": null,
+ "content_hash": "bd884efbad99a70ec5baafe28e0cc15e6480da6c92d9c0e4c6c130729e362d30",
+ "created": "2026-01-10",
+ "defaults": [],
+ "due": "2026-06-30",
+ "effort": 3,
+ "effort_reason": null,
+ "gap_notes": [],
+ "id": "PLN-0012",
+ "impact": 2,
+ "impact_reason": null,
+ "kind": "work",
+ "links": [],
+ "owner": "Analyst",
+ "question": null,
+ "reference_checks": [
+  {
+   "catalogue": {
+    "content_sha256": "bf6c24608a5712c26ade56023bb317e92c9591e4540a84124df494387cd90b93",
+    "library": "goals",
+    "version": "1.0.0"
+   },
+   "checked": true,
+   "item_sha256": "45b3636eaa2006075c8a1fa28be19cac4b140e5fa4632435796eeb9034e99382",
+   "reason": null,
+   "ref": "goals:OBJ-0003"
+  }
+ ],
+ "replaces": "PLN-0011",
+ "schema": "plans-item/1",
+ "source": null,
+ "title": "Retire the pilot dashboard and its data feed",
+ "urgency": 2,
+ "urgency_reason": null,
+ "waits_for": []
+}

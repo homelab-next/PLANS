@@ -1,0 +1,20 @@
+{
+ "content_hash": "202a55f73dd43f25068abe4f5d9a27d7647eaea31ecf11515c10c304141de429",
+ "created": "2026-01-08",
+ "default_effort": 2,
+ "default_impact": 3,
+ "default_urgency": 3,
+ "defaults": [
+  "default_impact: 3 (default)",
+  "default_urgency: 3 (default)"
+ ],
+ "gap_notes": [
+  "w_effort out of range, clamped to 10"
+ ],
+ "id": "CRT-0002",
+ "replaces": "CRT-0001",
+ "schema": "plans-criteria/1",
+ "w_effort": 10,
+ "w_impact": 3,
+ "w_urgency": 4
+}

@@ -1,0 +1,42 @@
+{
+ "aligns": [
+  "goals:OBJ-0002"
+ ],
+ "by_model": false,
+ "collect_by": null,
+ "collector": null,
+ "content_hash": "27a732054e356110ed22fc2719c5e8b96aa26aeca9c1213ab3cce60cf8ebdbc3",
+ "created": "2026-01-10",
+ "defaults": [],
+ "due": "2026-02-01",
+ "effort": 3,
+ "effort_reason": null,
+ "gap_notes": [],
+ "id": "PLN-0002",
+ "impact": 3,
+ "impact_reason": null,
+ "kind": "work",
+ "links": [],
+ "owner": "Data Steward",
+ "question": null,
+ "reference_checks": [
+  {
+   "catalogue": {
+    "content_sha256": "bf6c24608a5712c26ade56023bb317e92c9591e4540a84124df494387cd90b93",
+    "library": "goals",
+    "version": "1.0.0"
+   },
+   "checked": true,
+   "item_sha256": "ff44e69281b050e513c6ce2f0f1c75bc879b6f913ee8f4afb923433b9621f662",
+   "reason": null,
+   "ref": "goals:OBJ-0002"
+  }
+ ],
+ "replaces": null,
+ "schema": "plans-item/1",
+ "source": null,
+ "title": "Review log retention",
+ "urgency": 3,
+ "urgency_reason": null,
+ "waits_for": []
+}

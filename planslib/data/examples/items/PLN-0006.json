@@ -1,0 +1,62 @@
+{
+ "aligns": [
+  "goals:OBJ-0003"
+ ],
+ "by_model": false,
+ "collect_by": "2026-04-01",
+ "collector": "Data Steward",
+ "content_hash": "b48f816bf6890653c88a76da8893c3815c48bb859ba53fc9c44bbc7c996951d0",
+ "created": "2026-01-10",
+ "defaults": [
+  "references: not checked (no catalogue for path)"
+ ],
+ "due": "2026-03-15",
+ "effort": 2,
+ "effort_reason": null,
+ "gap_notes": [],
+ "id": "PLN-0006",
+ "impact": 3,
+ "impact_reason": null,
+ "kind": "collection",
+ "links": [],
+ "owner": "Data Steward",
+ "question": "asq:ASQ-0001",
+ "reference_checks": [
+  {
+   "catalogue": {
+    "content_sha256": "bf6c24608a5712c26ade56023bb317e92c9591e4540a84124df494387cd90b93",
+    "library": "goals",
+    "version": "1.0.0"
+   },
+   "checked": true,
+   "item_sha256": "45b3636eaa2006075c8a1fa28be19cac4b140e5fa4632435796eeb9034e99382",
+   "reason": null,
+   "ref": "goals:OBJ-0003"
+  },
+  {
+   "catalogue": {
+    "content_sha256": "babf319ad6909ea3a3f4ebaff2269456a1a62fa58c602c25387a7414983d3099",
+    "library": "asq",
+    "version": "1.0.0"
+   },
+   "checked": true,
+   "item_sha256": "1f78b23edb1ece53abd3aefd941fb71e1a840711756af42e964334ddca27bc53",
+   "reason": null,
+   "ref": "asq:ASQ-0001"
+  },
+  {
+   "catalogue": null,
+   "checked": false,
+   "item_sha256": null,
+   "reason": "references: not checked (no catalogue for path)",
+   "ref": "path:fw-changes"
+  }
+ ],
+ "replaces": null,
+ "schema": "plans-item/1",
+ "source": "path:fw-changes",
+ "title": "Collect the firewall change records",
+ "urgency": 4,
+ "urgency_reason": null,
+ "waits_for": []
+}

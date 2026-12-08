@@ -1,0 +1,6 @@
+schema = "plans-outcome/1"
+item = "PLN-0002"
+outcome = "blocked"
+by = "Data Steward"
+date = "2026-02-03"
+evidence = ["ticket:EX-1002"]

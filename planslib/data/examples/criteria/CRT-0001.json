@@ -1,0 +1,19 @@
+{
+ "content_hash": "5b5b1b3a294871a1b8be5aa49cba95d9381ca79cef0cf38a88076217f31e4894",
+ "created": "2026-01-08",
+ "default_effort": 3,
+ "default_impact": 3,
+ "default_urgency": 3,
+ "defaults": [
+  "default_impact: 3 (default)",
+  "default_urgency: 3 (default)",
+  "default_effort: 3 (default)"
+ ],
+ "gap_notes": [],
+ "id": "CRT-0001",
+ "replaces": null,
+ "schema": "plans-criteria/1",
+ "w_effort": 2,
+ "w_impact": 2,
+ "w_urgency": 4
+}

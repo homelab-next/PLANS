@@ -1,0 +1,7 @@
+schema = "plans-item/1"
+title = "Archive the pilot notes"
+owner = "Analyst"
+aligns = ["goals:OBJ-0003"]
+impact = 1
+urgency = 1
+effort = 1

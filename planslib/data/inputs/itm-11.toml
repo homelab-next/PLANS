@@ -1,0 +1,7 @@
+schema = "plans-item/1"
+title = "Retire the pilot dashboard"
+owner = "Analyst"
+aligns = ["goals:OBJ-0003"]
+impact = 2
+urgency = 2
+effort = 2

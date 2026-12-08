@@ -1,0 +1,8 @@
+schema = "plans-item/1"
+title = "Agree the escalation contacts"
+owner = "Security Lead"
+due = "2026-02-15"
+waits_for = ["PLN-0009", "PLN-0099"]
+impact = 9
+urgency = 3.5
+effort = 2

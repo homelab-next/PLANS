@@ -1,0 +1,9 @@
+schema = "plans-item/1"
+title = "Build the triage dashboard"
+owner = "Analyst"
+due = "2026-04-15"
+aligns = ["goals:OBJ-0001"]
+waits_for = ["PLN-0001"]
+impact = 5
+urgency = 4
+effort = 3

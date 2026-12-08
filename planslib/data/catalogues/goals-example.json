@@ -1,0 +1,49 @@
+{
+ "content_sha256": "bf6c24608a5712c26ade56023bb317e92c9591e4540a84124df494387cd90b93",
+ "items": [
+  {
+   "id": "OBJ-0001",
+   "kind": "record",
+   "sections": [],
+   "sha256": "a8154de850ed90ee97208236e57e4abfc65d9b9ce198d20bf5d8efd971f7aee4",
+   "status": "drafted",
+   "title": "OBJ-0001"
+  },
+  {
+   "id": "OBJ-0002",
+   "kind": "record",
+   "sections": [],
+   "sha256": "ff44e69281b050e513c6ce2f0f1c75bc879b6f913ee8f4afb923433b9621f662",
+   "status": "drafted",
+   "title": "OBJ-0002"
+  },
+  {
+   "id": "OBJ-0003",
+   "kind": "record",
+   "sections": [],
+   "sha256": "45b3636eaa2006075c8a1fa28be19cac4b140e5fa4632435796eeb9034e99382",
+   "status": "drafted",
+   "title": "OBJ-0003"
+  },
+  {
+   "id": "OBJ-0004",
+   "kind": "record",
+   "sections": [],
+   "sha256": "79dd22efe1d35cc5c940a30cfffde7fff6250cb3ffa27ec6acfc4ec063d0fda7",
+   "status": "drafted",
+   "title": "OBJ-0004"
+  },
+  {
+   "id": "DOC-0001",
+   "kind": "record",
+   "sections": [],
+   "sha256": "b99f2f6da44a8b8a0411c0301c2dbdda77ab26870b94c1b0ed792253535054ff",
+   "status": "drafted",
+   "title": "DOC-0001"
+  }
+ ],
+ "library": "goals",
+ "schema": "library-catalogue/1",
+ "version": "1.0.0",
+ "vocab": {}
+}

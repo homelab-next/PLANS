@@ -1,0 +1,38 @@
+{
+ "aligns": [],
+ "by_model": false,
+ "collect_by": null,
+ "collector": null,
+ "content_hash": "9b26759c0760d50081a99e75e533ca0dfe00d24b863fb5726fb86366313a682b",
+ "created": "2026-01-10",
+ "defaults": [
+  "impact: 3 (default from criteria)",
+  "urgency: 3 (default from criteria)"
+ ],
+ "due": "2026-02-15",
+ "effort": 2,
+ "effort_reason": null,
+ "gap_notes": [
+  "item aligns to no objective",
+  "impact out of range, treated as missing",
+  "urgency is not an integer, treated as missing"
+ ],
+ "id": "PLN-0013",
+ "impact": null,
+ "impact_reason": null,
+ "kind": "work",
+ "links": [],
+ "owner": "Security Lead",
+ "question": null,
+ "reference_checks": [],
+ "replaces": null,
+ "schema": "plans-item/1",
+ "source": null,
+ "title": "Agree the escalation contacts",
+ "urgency": null,
+ "urgency_reason": null,
+ "waits_for": [
+  "PLN-0009",
+  "PLN-0099"
+ ]
+}

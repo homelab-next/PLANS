@@ -1,0 +1,3 @@
+schema = "plans-item/1"
+title = "Tidy the playbook index"
+aligns = ["goals:OBJ-0002"]

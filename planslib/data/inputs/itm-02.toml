@@ -1,0 +1,9 @@
+schema = "plans-item/1"
+kind = "work"
+title = "Review log retention"
+owner = "Data Steward"
+due = "2026-02-01"
+aligns = ["goals:OBJ-0002"]
+impact = 3
+urgency = 3
+effort = 3
