@@ -97,7 +97,7 @@ docs/phase-spec.md; "contract" is docs/contract-17.md; HUB's checker is the inde
    on both and shows `From`.
 5. **"Not taken in" has no place in the data.** The spec wants the steps not taken in listed in "What changed" under a heading with why. The renderer
    prints section 6 from `changes`, `proposed` and `not_carried` only, and there is no key for it. They are `ASM-notin-<plan>-<reason>` assumptions
-   (one for each reason, listing the IDs). A `not_taken_in` key like `not_carried` would be the honest shape.
+   (one for each reason, listing the IDs). A `not_taken_in` key like `not_carried` would be the honest shape. **Settled in revision 4 (D10): `not_taken_in`; see the end.**
 6. **PATH's answer.** PATH prints `{ok, explore}` with no `schema`; the contract's `answer` kind is `library-answer/1`, and a `.json` with no
    schema is `unusable`. The hub wraps PATH's output as `{schema: library-answer/1, ok, library: path, command: routes, data: <what PATH printed>}`;
    PLANS does the same for what it asked for, and hashes that envelope. Fractional numbers (PATH's weights can be 0.01) cannot be in a spine input
@@ -108,27 +108,26 @@ docs/phase-spec.md; "contract" is docs/contract-17.md; HUB's checker is the inde
    answer handed in as a file; for an answer asked for it is on the `collection` item (its `shown` `Route`) alone. Question IDs are `ASK-path-<type>`
    and `--save-answers DIR` (not in the contract; PLANS-only) saves `ASK-path-<type>.json`. A replay with the saved file gives the same items,
    gaps, `answers` and `asked`, and differs from the asked run in the answer's name in `built_from` and in the `Route` rows. The brief asked for
-   the same bytes; the contract's own two rules cannot give them.
+   the same bytes; the contract's own two rules cannot give them. **Settled in revision 4 (D9): see the end; `--save-answers` is gone.**
 8. **Size.** A `.json` record is at most 200,000 bytes. The real HUNT catalogue (about 398 KB) and ASSESS's (about 314 KB) are therefore `unusable`
    handed in as inputs. `--catalogue FILE` reads a snapshot up to 16 MB itself (as PLANS's own `snapshot.py` does), but HUB's checker, given such an
-   input, will call it unusable and disagree. The shipped snapshots are cuts of 2 to 4 items.
+   input, will call it unusable and disagree. The shipped snapshots are cuts of 2 to 4 items. **Settled in revision 4 (D4): a catalogue is read up to 16 MiB as an input.**
 9. **The registry lacks what `plans phase` needs.** HUB's entry for `plans` holds `item`, `criteria`, `outcome`, `decision` and five schemas.
    Missing: kinds `step` (`STEP-[0-9]{4,}`), `collection` (`COL-[0-9]{4,}`), `limit` (`LIM-[0-9]{4,}`) (the checker only notes them) and the schema
    `plans-limits/1` (a record of that schema is `unusable` in HUB's checker with HUB's registry, so a plan made from one fails "with inputs"
-   unless the registry is extended). `planslib/phasereg.py` extends it in memory; `describe --json` `phase.registry_adds` says what to add. The
-   vendored `registry.toml` is unchanged.
+   unless the registry is extended). `planslib/phasereg.py` extends it in memory; `describe --json` `phase.registry_adds` says what to add. The vendored `registry.toml` is unchanged. **Settled in revision 4 (D2): HUB lists them; the in-memory extension is gone.**
 10. **A limits record.** The spec speaks of "limits" and the contract has only proposals and decisions. A new record `plans-limits/1` (`id`,
     `have`, `max_steps_per_goal`, `exclude`, `waits`, `order`, `rank`) was made; each statement is a `limit` item. The owner's TEXT with taken
-    proposals as a source of limits is NOT built: an owner's text is listed `unused`. (Remaining.)
+    proposals as a source of limits is NOT built: an owner's text is listed `unused`. **Built in revision 4; see the end.**
 11. **A goal's rank.** The spec says it comes from the owner's limits or criteria. A goal carries no impact, urgency or effort, so a `rank` row of
     the limits record gives them for a goal; the rest read the defaults of the criteria named by `--criteria`, else the shipped ones, stated as
     an assumption. Within a goal: what a later step waits for first, then hunt, clear, harden, assess, then other libraries by token, then
     EVAL's record step, then the ID; a circle of waits is a gap and is not used.
 12. **PLANS's own records** (`plans-item/1`, `plans-outcome/1`, `plans-decision/1`) are not used by `phase` (listed `unused`, not a fault), except
     `plans-criteria/1`. The spec says a folder built with the record commands is a valid input whose items are "limits, criteria and steps a
-    person wrote by hand": only the criteria are built. (Remaining.)
+    person wrote by hand": only the criteria are built. **Built in revision 4 for `work` records; see the end.**
 13. **A decision stays set.** A step a person's `reject` retired, whose goal and library item are derived again, comes back under a NEW ID (a
-    retired item never returns). Nothing remembers the rejection except the retired item. (Remaining.)
+    retired item never returns). Nothing remembers the rejection except the retired item. **Fixed in revision 4; see the end.**
 14. **Retirement by absence.** A goal retired upstream retires its steps with the goal as the cause (C14; the checker accepts it). A goal that is
     absent from a GOALS document handed in again, or a reference the goal stops naming, retires the step the same way. A library item that the
     catalogue handed in again no longer holds does NOT retire the step (C11's reading of "only a decision retires"): the step is kept as it was and
@@ -153,9 +152,7 @@ is READ AS THAT FILE. The fuzz therefore always ends an owner's text with a line
 
 ### What was awkward in reading GOALS's document and the real catalogues
 
-- GOALS copies the EFFECT's `concerns`, not the tasks'. Strat2Task's T-02 concerns `clear:T1053.005` and sits under E-01, but the goal does not
-  name it, so there is no step for it; the plan matches exactly what the goal says. A task only gives a role (T-03 and T-04 both concern
-  `hunt:T1003.001`, so that step has two roles).
+- (Out of date: GOALS now carries the sorted union of the effect's AND the tasks' `concerns`, so `clear:T1053.005` reaches the goal and has a step.)
 - No shipped GOALS goal names `path:<type>` or only subject words. The goals document with two more goals is made by the make script (invented,
   re-sealed) for the degraded and PATH examples.
 - GOALS's cycle-2 document retires the second goal; three steps retire with it, and the outcome about one of them is `unused` ("no step of this plan").
@@ -175,3 +172,70 @@ their goal, 1 is added (the lesson's step, once a person accepted it); `changes`
 
 `test_mcp` and `test_cli_read` list one more tool and command (`plans_phase`, `phase`); `test_rulings` lets `planslib/ask.py` import
 `subprocess` (and only it); `test_docs` lets HUB's `contract-17.md`, held unchanged, name a drive-letter path as an example.
+
+## Following revision 4
+
+PLANS follows part 17 revision 4 (`part17_revision: 4`): the seven spine files, HUB's registry and `contract-17.md` are HUB's again, byte for byte (the
+tests hold them equal where HUB is beside); the in-memory registry extension (`phasereg.extended`, `toml_text`, `registry_adds`) is gone, as HUB lists
+`step`, `collection`, `limit` and `plans-limits/1` now. GOALS and Strat2Task changed upstream too (a goal's `concerns` holds its tasks' as well; a task
+carries its own `concerns`, a `Role` and `under`), and the fixtures and examples are regenerated from their documents.
+
+### What changed
+
+- **Who does a step.** A step takes its `Role` from the task or tasks under the goal's effect (the goal's `rests_on` names them) whose own `concerns`
+  hold its reference: both roles in task ID order; `no task names it` where only the effect names it; no role and one gap (`GAP-role`) without the
+  Strat2Task document. Older Strat2Task documents handed in are `unused` (the newest is read).
+- **A done step and its lane.** A step whose latest outcome says `done` has `lane` `Already done by record` (outside the hash); its item is
+  unchanged, recommendation included, and the lane wins. A deferred step that a done step's slot frees changes, with the cause `outcome` (D5). A done
+  step keeps the deferral it had (the cap is counted over the steps that are not done). The headline counts to hand on, deferred and done apart.
+- **Headings and words.** The group of a step is the goal's own words and its ID in brackets; `<title> (<token>:<id>)`, `Record <indicator>`; shown
+  columns `Module`, `Role`, `Order`, `Deferred by` (then `From`); `Goal` is no longer a shown row, so the goal is read from `rests_on`
+  (`goal_of`). The reason is the line under the table (D11).
+- **A rejected step stays rejected.** The decision is laid beside the retired step (`Decision`, `rejected`); a retired step with that row keeps its
+  pair (goal, library item) and ID, and is neither made again, ranked nor counted for a cap. `ASM-rejected` and `GAP-rejected-<STEP>` say so. A later
+  `accept` that is the last decision handed in about it, or a changed title in the catalogue, lets the pair go: a NEW step under a new ID (a retired
+  item never returns: 17.4, 17.5), caused by the decision or by the catalogue.
+- **`not_taken_in`** in place of `ASM-notin-*`; an incorporated plan is read with `documents_of(exclude=...)`, may be newer or older than the one
+  revised, is always in `built_from` and `incorporates` and is never `unused`. Items of it that are not steps (a limit, a collection) are listed
+  `not-re-derived`; `replaced` is not used.
+- **Answers replay exactly.** An answer is `answer-<asked id>.json` in `built_from` whether handed in under any name or asked for, the `Route`
+  `beside` rows are the same either way, and `--out DIR` writes `<document>.answer-<asked id>.json` beside the document (never over a file).
+  `--save-answers` is removed. The kit rule `a-saved-answer-replays-exactly` passes (the test runs the kit with `ask=`).
+- **Whole catalogues as inputs.** `--catalogue` reads like any input; the spine reads a catalogue up to 16 MiB. A test hands the real catalogues of
+  HUNT, HARDEN, ASSESS and CLEAR (made by running each `catalogue --json`) to `plans phase` with GOALS's example document: the 4 library references
+  of its goals and the 2 measures become 6 steps with the real titles, in under a tenth of a second (the test prints it); skipped where a sibling is
+  absent. An ASSESS ID such as `detect:T1001` splits at the first colon.
+- **Limits from the owner's own text.** A line of a plain text becomes a `limit` only through a taken `phase-proposal/1` (`becomes.kind` `limit`);
+  untaken it is a `proposed` limit under "Needs a person"; the rest of the lines are ONE gap with the count. It is shown, not applied
+  (`ASM-owner-limits`). **Hand-written work:** `plans-item/1` records of kind `work` with a `PLN-nnnn` ID are steps (`From` `hand-written`, ranked with
+  their own numbers), resting on the record by `member`, aligned to a goal by `aligns` (`goals:<goal ID>`) or listed apart with a gap. A record with no
+  `id` cannot be rested on and is `unused` (the stored records have one; a bare fixture does not).
+- **`for`.** A lesson of LEARN is addressed to `plans` by the key `for`; a document with no `for` anywhere is read by the old label.
+- **A cause for a catalogue entry** is `record` with no ID (17.5: a catalogue has no `id` of its own); `upstream-item` is for a phase document only. This
+  was wrong before and showed only when a revise changed a step because of a catalogue, with the inputs.
+
+### What was still awkward
+
+- **The 60-character heading.** The contract holds a `group` heading to 60 characters (the checker fails a longer one: a hard problem, not a note),
+  and a goal's own text is about 105 characters. A heading `<goal's words> [<ID>]` therefore fits only a short goal. Where it does not, the
+  period clause GOALS puts first is left to the goal's `Period`, the rest is cut at a word with `...`, and the recommendation's `because` carries the
+  whole goal text. Nothing is lost from the document; the heading is shorter than the brief wanted. A longer heading is a contract change.
+- **HUB's two checkers disagree about an answer asked for.** The independent checker accepts a `beside` row that names an answer PLANS asked for
+  (D9: `answer_rows`); HUB's own `phasedoc.check` has no such exception. So the kit rule `checkers-agree` cannot pass for a plan that asks and lays the
+  route beside a step. PLANS keeps the rows (D9 asks for the same rows either way). The kit run with `ask=` uses a goal that names only a kind of
+  data, so there is no step to put the route beside; `tests/test_phase_hub.py` pins the one disagreement to exactly that sentence.
+- **The kit's two screens.** The kit fails a document of more than two screens (80 lines of sections 1 to 5) as a note. The shipped examples run 72 to
+  128 lines in all and 84 for the complete one; the length is only reported, nothing is cut, and the kit runs on small inputs.
+- **A retired item never returns**, so "stays retired until a later decision" can only mean a later decision lets a NEW step be made, not that the old
+  one comes back. A rejected step that a cap would have counted still counts in the cycle in which it is rejected (the decision is applied last).
+- A hand-written step that aligns to no goal has no goal to rank under: it is listed after every goal, with its own numbers where it has them.
+  `Module` is the module of its first link, else `no module named`.
+- A limit in the owner's words changes nothing: a sentence cannot be parsed into a cap by exact matching, so it is shown and an assumption says so.
+
+### Numbers
+
+Lines of each example (the whole text, the data block is one line) and counts of current steps, gaps and assumptions: complete 84 (6, 0, 2), cycle-2
+128 (4, 0, 2), degraded 93 (5, 7, 3), path 104 (6, 5, 3), incorporate-a 74 (4, 3, 2), incorporate-b 72 (3, 3, 2), incorporate 94 (5, 3, 2), supersede 96
+(3, 0, 2). Cycle 2 (revise) carries 9 of the 10 items of cycle 1 with the same hash (the done hunt step among them: only its lane changed); 3 of the 9
+are retired because GOALS retired their goal; the record step changes (its deferral is freed, cause `outcome`) and one step is added (the lesson's, once a
+person took it); `changes` is exactly those 5 rows. 483 tests (448 before).
