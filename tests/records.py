@@ -10,7 +10,8 @@ from planslib.store import hashes
 FOLDER = {kind: folder for kind, (folder, _, _) in KINDS.items()}
 
 
-def make(kind, number, seal=True, **over):
+def make(of, number, seal=True, **over):
+    kind = of
     schema, prefix = KINDS[kind][1], KINDS[kind][2]
     base = {
         "item": {"kind": "work", "title": f"Item {number}", "links": [], "aligns": ["goals:OBJ-0001"], "owner": "Analyst",
