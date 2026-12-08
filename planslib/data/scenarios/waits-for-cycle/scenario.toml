@@ -18,6 +18,7 @@ exit = 3
 says = ["waits_for cycle: PLN-0001"]
 
 [expect]
+checker = ["N05", "N41"]
 order = ["PLN-0001"]
 [expect.states]
 "PLN-0001" = "blocked"

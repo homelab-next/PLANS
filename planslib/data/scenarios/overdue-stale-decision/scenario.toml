@@ -23,6 +23,7 @@ exit = 3
 says = ["stale: the decision was written against a different version of the record"]
 
 [expect]
+checker = ["N05"]
 as_of = "2026-03-01"
 order = ["PLN-0001"]
 gaps = ["item PLN-0001 is overdue (due 2026-02-01 before as-of 2026-03-01)"]

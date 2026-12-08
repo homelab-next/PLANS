@@ -148,6 +148,9 @@ def _record_hash(rec, kind):
         return None
 
 
+record_hash = _record_hash
+
+
 def _bound_hash(rec, kind):
     """What a decision (and an outcome's item_sha256) binds to: every defined key, content_hash included."""
     try:

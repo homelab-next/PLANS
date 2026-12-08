@@ -14,12 +14,12 @@ import os
 import sys
 import traceback
 
-from . import catalogue, context, contract, decide, describe, intake, plan, serve, snapshot, store, template
+from . import catalogue, checkcmd, context, contract, decide, describe, intake, plan, serve, snapshot, store, template
 from .canon import dumps
 from .model import TOKEN
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "examples")
-COMMANDS = ("describe", "catalogue", "get", "list", "gaps", "plan", "template", "add", "approve", "reject", "scenarios")
+COMMANDS = ("describe", "catalogue", "get", "list", "gaps", "plan", "template", "add", "approve", "reject", "scenarios", "check")
 
 
 class Unreadable(Exception):
@@ -68,6 +68,8 @@ def parser():
     tpl.add_argument("kind")
     only = Parser(add_help=False)
     only.add_argument("--json", action="store_true", help="print the library-answer/1 document")
+    sub.add_parser("check", parents=[common, snaps, asof],
+                   help="the independent checker over the data folder: problems and notes (exit 0, 3, 1 or 2)")
     sub.add_parser("scenarios", parents=[only], help="run the invented end-to-end scenarios")
     add = sub.add_parser("add", parents=[common, snaps], help="store records from TOML files (needs --data to store)")
     add.add_argument("kind")
@@ -164,6 +166,9 @@ def main(argv=None):
             as_of = serve.as_of_date(getattr(args, "as_of", None))
         except serve.Refusal as refusal:
             return _fail(command, refusal.code, str(refusal), as_json, private)
+        if command == "check":
+            document, code = checkcmd.run(args.data if args.data is not None else DATA, list(args.catalogue), as_of, private)
+            return _print(document, code, as_json)
         try:
             library = serve.Library(args.data if args.data is not None else DATA, private, as_of)
         except store.DataFolderError as error:

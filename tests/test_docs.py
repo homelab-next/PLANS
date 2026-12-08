@@ -52,7 +52,7 @@ class Readme(unittest.TestCase):
             self.assertIn(f"plans {command['name']}", text, command["name"])
 
     def test_the_design_points_file_exists_and_the_contract_is_the_familys_unchanged(self):
-        self.assertIn("Design points settled while building", (REPO / "docs" / "notes.md").read_text(encoding="utf-8"))
+        self.assertIn("Where the design points went", (REPO / "docs" / "notes.md").read_text(encoding="utf-8"))
         self.assertTrue((REPO / "docs" / "contract.md").read_text(encoding="utf-8").startswith("# The library contract"))
 
     def test_the_docs_exist(self):

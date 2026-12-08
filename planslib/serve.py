@@ -271,7 +271,7 @@ def list_(library, kind=None, state_word=None, query=None, limit=None, snaps=Non
                      "was supplied for the library, so none is shown as fresh")
     if any(f in STATED_WORDS for row in shown for f in row["flags"]) or any(row["kind"] == "decision" for row in shown):
         notes.append(NOTES["stated"])
-    if any(row["kind"] == "outcome" for row in shown):
+    if any(row["kind"] == "outcome" or row["state"] in ("done-stated", "dropped-stated") for row in shown):
         notes.append(NOTES["stated_outcome"])
     notes += _validity_note(library)
     data = {"total": len(rows), "items": shown, "more": more}
@@ -318,6 +318,8 @@ def gaps(library, limit=None, snaps=None):
     data = {"total": len(found), "gaps": sum(len(row["gaps"]) for row in found), "items": shown, "more": more}
     if any(f in STATED_WORDS for r in library.records(("item",)) if r.id in shown_ids for f in library.item(r).flags):
         notes.append(NOTES["stated"])
+    if any(library.item(r).state in ("done-stated", "dropped-stated") for r in library.records(("item",)) if r.id in shown_ids):
+        notes.append(NOTES["stated_outcome"])
     notes = _notes(library, snaps.notes + list(dict.fromkeys(notes)) + _validity_note(library))
     return contract.answer("gaps", data, notes=notes, cut=more > 0, private=library.private), \
         stale or snaps.problem or library.incomplete()

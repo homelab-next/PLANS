@@ -44,6 +44,8 @@ COMMANDS = (
      "action_effect": "read-only", "example": ["plan", "--as-of", "2026-06-01", "--json"]},
     {"name": "template", "emits": contract.ANSWER, "arguments": ["kind"], "action_effect": "read-only",
      "example": ["template", "item", "--json"]},
+    {"name": "check", "emits": contract.ANSWER, "arguments": ["as-of", "catalogue"], "action_effect": "read-only",
+     "example": ["check", "--as-of", "2026-06-01", "--json"]},
     {"name": "scenarios", "emits": contract.ANSWER, "arguments": [], "action_effect": "read-only",
      "example": ["scenarios", "--json"]},
     # without --data these write nothing: they say what they would do (the example reads the shipped examples)

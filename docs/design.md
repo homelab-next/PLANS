@@ -1,6 +1,6 @@
 PLANS: Prioritize, Link, Align, Next Steps — design of the first slices
 
-Date: 2026-12-07. Status: design for stages A and B; usable for exercises only, not reviewed by a person.
+Date: 2026-12-07, reconciled 2026-12-08. Status: design for stages A and B; usable for exercises only, not reviewed by a person. A rank is arithmetic over numbers a person gave, not a judgement. This library is expected to change (section 6).
 Package `planslib`, command `plans`, token `plans`. Python 3.11+, standard library only. Apache-2.0.
 
 Sources: the family's shared contract, docs/decisions.md and the outline. This design overrides the outline; the decisions override this design.
@@ -71,20 +71,19 @@ A planned work item, stored as JSON. Fields:
 | `replaces` | string or null | the PLN id of the item this one replaces |
 | `defaults` | list of strings | every default applied, each with exact wording |
 | `gap_notes` | list of strings | notes about missing or stale evidence |
+| `reference_checks` | list of tables | one row `{ref, checked, catalogue, item_sha256, reason}` for each `<token>:<id>` reference the record holds (2.6); empty when none |
 | `created` | string | `YYYY-MM-DD`, supplied by the caller |
-| `content_hash` | string | SHA-256 of the canonical JSON of the item's content fields (1.1.1) |
+| `content_hash` | string | SHA-256 over every defined key but itself (1.1.1) |
 
 An item record holds NO `state` field and NO `trust_status` field. Both are computed on every read (section 5).
 
-#### 1.1.1 The two hashes (one definition each)
+#### 1.1.1 The two hashes (one definition each; family ruling 1)
 
-`content_hash` is over what a person gave: the content fields, as stored, and no other key. It is not over the id, the date written, the defaults, the gap notes or the check against a snapshot, so the same content twice has one hash (the duplicate is found). The canonical JSON is keys sorted, no white space, UTF-8, no NaN. The content fields are:
+`content_hash` is the SHA-256 of the canonical JSON (keys sorted, separators `,` and `:`, UTF-8, no NaN, no floating-point number) of every key the record's schema defines EXCEPT `content_hash` itself: for an item, criteria record or outcome every field of its table (the ID, the date written, `defaults`, `gap_notes` and `reference_checks` included). A key the schema does not define changes no hash and is a note. A key absent from a record is simply not in the hash (it is not read as null).
 
-- `content_hash` of an item is the SHA-256 of the canonical JSON of these fields: `kind`, `title`, `links`, `aligns`, `owner`, `due`, `waits_for`, `impact`, `urgency`, `effort`, `impact_reason`, `urgency_reason`, `effort_reason`, `by_model`, `question`, `source`, `collector`, `collect_by`, `replaces`.
-- `content_hash` of a criteria record is the SHA-256 of the canonical JSON of these fields: `w_impact`, `w_urgency`, `w_effort`, `default_impact`, `default_urgency`, `default_effort`, `replaces`.
-- `content_hash` of an outcome record is the SHA-256 of the canonical JSON of these fields: `item`, `item_sha256`, `outcome`, `by`, `date`, `evidence`, `replaces`.
+The hash a decision binds to (1.4), and an outcome's `item_sha256`, is another value: the SHA-256 of the whole stored record over the keys its schema defines, `content_hash` INCLUDED. The checker accepts these two and no other reading of either.
 
-The hash a decision binds to (1.5) is another value: the SHA-256 of the whole stored record over the keys its schema defines (every field of its table, `content_hash` included; a key added by hand is not defined and changes nothing). The checker accepts these two and no other reading of either.
+The same content added twice is found by `add` through a digest of the content fields a person gave (everything but the ID, the date written, the notes and the checks), which is never stored; the second record is not stored (a "duplicate" row in the answer). Two FILES holding one ID are a hard problem (N36).
 
 ### 1.2 `plans-criteria/1`
 
@@ -103,8 +102,9 @@ A ranking criteria record, stored as JSON. Fields:
 | `replaces` | string or null | the CRT id of the criteria this one replaces |
 | `defaults` | list of strings | every default applied, each with exact wording |
 | `gap_notes` | list of strings | notes about missing or stale evidence |
+| `reference_checks` | list of tables | as in 1.1: one row for each reference the record holds |
 | `created` | string | `YYYY-MM-DD`, supplied by the caller |
-| `content_hash` | string | SHA-256 of the canonical JSON of the criteria's content fields (1.1.1) |
+| `content_hash` | string | SHA-256 over every defined key but itself (1.1.1) |
 
 The shipped default criteria (used when no `--criteria` is given): `w_impact` 3, `w_urgency` 2, `w_effort` 1, `default_impact` 3, `default_urgency` 3, `default_effort` 3.
 
@@ -117,16 +117,17 @@ An outcome record, stored as JSON. Fields:
 | `schema` | string | `"plans-outcome/1"` |
 | `id` | string | `OUT-NNNN`, four digits, sequential within the data folder |
 | `item` | string | the PLN id of the item this outcome is about |
-| `item_sha256` | string | SHA-256 of the item's canonical JSON over the keys its schema defines |
-| `outcome` | string | `"done"`, `"dropped"` or `"blocked"`; an unknown outcome is kept with a note |
+| `item_sha256` | string or null | SHA-256 of the item's canonical JSON over the keys its schema defines, `content_hash` included; null when the item is not stored |
+| `outcome` | string | `"done"`, `"dropped"` or `"blocked"`; an unknown word is kept as `"blocked"` with the gap note `"outcome not in the known list, kept as blocked"` |
 | `by` | string | the ROLE or name of who recorded the outcome, max 1000 characters |
 | `date` | string | `YYYY-MM-DD` |
 | `evidence` | list of strings | hashes and locators only, no absolute paths; at most 20 entries |
 | `replaces` | string or null | the OUT id of the outcome this one replaces |
 | `defaults` | list of strings | every default applied, each with exact wording |
 | `gap_notes` | list of strings | notes about missing or stale evidence |
+| `reference_checks` | list of tables | as in 1.1: one row for each reference the record holds |
 | `created` | string | `YYYY-MM-DD`, supplied by the caller |
-| `content_hash` | string | SHA-256 of the canonical JSON of the outcome's content fields (1.1.1) |
+| `content_hash` | string | SHA-256 over every defined key but itself (1.1.1) |
 
 ### 1.4 `plans-decision/1`
 
@@ -145,11 +146,13 @@ A decision is its OWN record, never fields on another record. Written by `plans 
 
 A decision whose `target_sha256` does not match the current target's hash counts for nothing. It is reported as stale: the target carries a note `"stale: the decision was written against a different version of the record"` and the decision does not affect the computed state.
 
-The words `approved` and `rejected` are reserved for a decision carried by an authenticated record from the host. Authenticated records are not built in these slices. A decision written by `plans approve` or `plans reject` in these slices produces a state of `approved-stated` or `rejected-stated`. Every output that shows a stated decision says in words that it is a claim written in a file: the record carries a note `"stated: this decision is a claim written in a file, not an authenticated record"`.
+The words `approved` and `rejected` are reserved for a decision carried by an authenticated record from the host. Authenticated records are not built in these slices. A decision written by `plans approve` or `plans reject` in these slices is a claim written in a file: an approve shows the flag `approved-stated` beside the item's state; a reject changes no state and no flag (the decision is still read, for its hash and in `get`). Every output that shows a stated decision says in words that it is a claim written in a file: the answer's notes carry `"stated: this decision is a claim written in a file, not an authenticated record"`.
+
+A decision on a printed plan names the plan's `plan_sha256` as `target` and repeats it as `target_sha256`; it shows only in a plan with that exact hash (1.5).
 
 ### 1.5 `plans-plan/1` (output)
 
-The plan document produced by `plans plan`. It is the `data` of the `library-answer/1` the command prints. Fields:
+The plan document produced by `plans plan`. It is the `data` of the `library-answer/1` the command prints (`--document` prints it alone). Only LIVE items (state `planned` or `blocked`) are in it. Fields:
 
 | Field | Type | Rule |
 |---|---|---|
@@ -157,13 +160,18 @@ The plan document produced by `plans plan`. It is the `data` of the `library-ans
 | `library` | string | `"plans"` |
 | `version` | string | the emitting library's version |
 | `as_of` | string or null | the `--as-of` date given, else null |
-| `criteria_id` | string | the CRT id used for ranking |
+| `criteria_id` | string | the CRT id used for ranking; `default` for the shipped default (also when a criteria record is stored but `--criteria` is not given); `private` for the overlay's criteria |
 | `criteria_weights` | table | `{w_impact, w_urgency, w_effort}` |
-| `ranked_items` | list of tables | each `{id, title, kind, score, arithmetic, state, flags, owner, due, waits_for, by_model, label}` |
+| `criteria_defaults` | table | `{default_impact, default_urgency, default_effort}` |
+| `ranked_items` | list of tables | each exactly `{id, title, kind, score, arithmetic, state, flags, owner, due, waits_for, by_model, label, blocked_reason}` |
 | `collection_plan` | list of tables | each `{id, question, source, collector, collect_by, state, flags}` |
 | `alignment_map` | list of tables | each `{objective, items}` |
 | `next_steps` | list of tables | each `{id, owner, due, waits_for, state}` |
 | `gaps` | list of strings | every gap, each a single printable line |
+| `plan_sha256` | string | the plan's hash (below) |
+| `decisions` | list of tables | the stored decisions bound to `plan_sha256`, each `{id, decision, by, date, counts, reason}`; `counts` is true for the one that wins |
+
+`plan_sha256` is the SHA-256 of the canonical JSON of every key above that the document holds EXCEPT `plan_sha256` itself and `decisions` (the decisions bound to a hash cannot be inside it). The plan holds no clock and no `generated` key. Row details: `state` is `planned` or `blocked`; `flags` are the sorted names of the flags that hold (`approved-stated`, `overdue`); `waits_for` is the entries the item still waits for (those not `done-stated`; empty for a ready item); `blocked_reason` is `"OUT-NNNN says blocked (stated: a claim written in a file)"` when the outcome that counts blocks the item, else null; `title` is `(no title)` when none is stated; `label` is `suggested` when `by_model` is true, else `stated` when the flag `approved-stated` holds, else `draft`.
 
 ### 1.6 ID schemes
 
@@ -227,6 +235,7 @@ When intake receives several files and some are unreadable, the readable ones ar
 | `impact` absent or null | default from criteria; `defaults` row `"impact: <N> (default from criteria)"` |
 | `urgency` absent or null | default from criteria; `defaults` row `"urgency: <N> (default from criteria)"` |
 | `effort` absent or null | default from criteria; `defaults` row `"effort: <N> (default from criteria)"` |
+| `impact` not a whole number (a float, a boolean, text) | kept as null; gap note `"impact is not an integer, treated as missing"` |
 | `impact` out of range (not 1–5) | kept as null; gap note `"impact out of range, treated as missing"` |
 | `urgency` out of range (not 1–5) | kept as null; gap note `"urgency out of range, treated as missing"` |
 | `effort` out of range (not 1–5) | kept as null; gap note `"effort out of range, treated as missing"` |
@@ -237,12 +246,15 @@ When intake receives several files and some are unreadable, the readable ones ar
 | `collect_by` absent (collection item) | gap note `"collection item has no collect_by date"` |
 | `by_model` absent | default `false`; no note |
 | `replaces` absent | no note; field is null |
+| `default_impact`, `default_urgency`, `default_effort` absent (criteria) | default 3; `defaults` row `"default_impact: 3 (default)"` (likewise `default_urgency`, `default_effort`) |
 | `w_impact` absent (criteria) | default 3; `defaults` row `"w_impact: 3 (default)"` |
 | `w_urgency` absent (criteria) | default 2; `defaults` row `"w_urgency: 2 (default)"` |
 | `w_effort` absent (criteria) | default 1; `defaults` row `"w_effort: 1 (default)"` |
 | `w_impact` out of range (not 0–10) | clamped to nearest bound; gap note `"w_impact out of range, clamped to <N>"` |
 | `w_urgency` out of range (not 0–10) | clamped to nearest bound; gap note `"w_urgency out of range, clamped to <N>"` |
 | `w_effort` out of range (not 0–10) | clamped to nearest bound; gap note `"w_effort out of range, clamped to <N>"` |
+| A key the schema does not define | ignored (it changes no hash); gap note `"<N> unknown keys ignored: <names>"` (`"1 unknown key ignored: <name>"` for one) |
+| An outcome names an item that is not stored | stored with `item_sha256` null; the derived gap `"outcome names missing item PLN-NNNN"` (a gap, never a refusal) |
 | A required field is missing | gap note naming the field (`required field missing: <field>`); the file is kept, not refused |
 
 ### 2.5 Caps with counted cuts
@@ -264,12 +276,17 @@ A cut is never silent: the answer carries `cut: true` and `data.more` says how m
 
 For a record with a reference of the form `<token>:<id>` and a snapshot for `<token>`: split the entry at the first `:`; the left part is the token, the right part is the ID. A piece that equals an item `id` of the snapshot exactly (same case) is a match. The rule:
 
-| Matches (distinct IDs) | `references_checked` | Row added |
+A snapshot item is usable only when its `id` is a token of the characters `A-Z a-z 0-9 . _ : @ -` and its `sha256` is 64 hex digits; an item that is not, or whose ID two items share, is left out and counted in the notes, and `content_sha256` must be the SHA-256 of the snapshot's other keys. Each reference of the record gets one row of `reference_checks`, `{ref, checked, catalogue, item_sha256, reason}`: `ref` the entry as written; `checked` true only for exactly one match; `catalogue` `{library, version, content_sha256}` of the snapshot used (else null); `item_sha256` the matched item's hash (else null); `reason` null for a checked row, else the gap or defaults wording that says why not. A checked row holds its catalogue and hash.
+
+| Matches (distinct IDs) | `checked` | Wording |
 |---|---|---|
 | exactly one match | `true` | none |
 | no match | `false` | gap note `"names no item of the <token> catalogue"` |
 | more than one match | `false` | gap note `"names <N> items of the <token> catalogue: a person must choose"` |
 | no snapshot for `<token>` | `false` | `defaults` row `"references: not checked (no catalogue for <token>)"` |
+| the entry is not `<token>:<id>` | `false` | `defaults` row `"references: not checked (an entry is not of the form <token>:<id>)"` |
+
+The references of an item are every entry of `links` and `aligns`, its `question`, and its `source` when that starts with `path:`.
 
 **Staleness.** A checked record is stale when a snapshot supplied on a later read holds that item with a different `sha256`, or no longer holds it (note `"stale: the item is no longer in the <token> catalogue"`). With no snapshot on the read, staleness is not known and the answer says so in `notes`; it is never assumed fresh.
 
@@ -299,11 +316,11 @@ Items are ordered by:
 
 1. Score descending (highest first).
 2. Earlier `due` date (null last).
-3. Lower ID (lexicographic, so PLN-0001 before PLN-0002).
+3. Lower ID: the lower NUMBER (so PLN-9999 before PLN-10000).
 
 ### 3.4 Blocked items
 
-An item whose `waits_for` names an item that is not in state `done-stated` is `blocked`. Blocked items are listed after the ready ones, each showing what it waits for. A cycle in `waits_for` is a hard problem: the checker reports it and a write that would add one is refused. A `waits_for` naming an item that is not stored is a gap.
+An item whose `waits_for` names an item that is not in state `done-stated` is `blocked` (that includes an item not stored, a dropped one and a superseded one: its replacement is not followed). So is an item whose outcome that counts says `blocked` (or a word not in the list, read as `blocked`), with the outcome's number shown in `blocked_reason`. Blocked items are listed after the ready ones, each showing what it waits for. A cycle in `waits_for` is a hard problem: the checker reports it and a write that would add one is refused. A `waits_for` naming an item that is not stored is a gap.
 
 ### 3.5 Suggested inputs
 
@@ -317,10 +334,10 @@ Given criteria CRT-0001 with `w_impact` 3, `w_urgency` 2, `w_effort` 1, `default
 |---|---|---|---|---|---|
 | PLN-0001 | 4 | 5 | 2 | 3×4 + 2×5 − 1×2 | 20 |
 | PLN-0002 | null | 3 | null | 3×3 + 2×3 − 1×3 | 12 |
-| PLN-0003 | 5 | 2 | 4 | 3×5 + 2×2 − 1×4 | 17 |
+| PLN-0003 | 5 | 2 | 4 | 3×5 + 2×2 − 1×4 | 15 |
 | PLN-0004 | null | null | null | 3×3 + 2×3 − 1×3 | 12 |
 
-Order: PLN-0001 (20), PLN-0003 (17), PLN-0002 (12, due earlier), PLN-0004 (12, due null).
+Order: PLN-0001 (20), PLN-0003 (15), PLN-0002 (12, due earlier), PLN-0004 (12, due null).
 
 ## 4. Gaps
 
@@ -328,7 +345,7 @@ Each gap is stated with its exact wording. Gaps are the library's main product a
 
 | Condition | Exact wording | When stated |
 |---|---|---|
-| An item that aligns to no objective | `"item aligns to no objective"` | on `add item`, `get`, `list`, `gaps`, `plan` |
+| An item that aligns to no objective (only `goals:OBJ-NNNN` entries count: an authority `goals:AUT-NNNN` or any other entry is not an objective) | `"item aligns to no objective"` | on `add item`, `get`, `list`, `gaps`, `plan` |
 | An objective of a supplied GOALS snapshot with no item | `"objective OBJ-NNNN has no planned work"` | on `gaps`, `plan` |
 | A question of a supplied ASQ snapshot with no collection item | `"question ASQ-NNNN has no collection item"` | on `gaps`, `plan` |
 | A collection item with no source | `"collection item has no source"` | on `add item`, `get`, `list`, `gaps` |
@@ -338,36 +355,83 @@ Each gap is stated with its exact wording. Gaps are the library's main product a
 | An item with no owner | `"item has no owner"` | on `add item`, `get`, `list`, `gaps` |
 | An item with no due date | `"item has no due date"` | on `add item`, `get`, `list`, `gaps` |
 | An item with no ranking input (the default is used and stated) | `"impact: <N> (default from criteria)"` in `defaults` | on `add item`, `get`, `list`, `plan` |
-| A `waits_for` naming an item that is not stored | `"waits_for names missing item PLN-NNNN"` | on `get`, `list`, `gaps` |
-| A reference to a record that is not stored | `"<what> names missing <kind> <ID>"` | on `get`, `list`, `gaps` |
+| A `waits_for` naming an item that is not stored (one that is stored but superseded is not a gap: the row shows it in `waits_for`) | `"waits_for names missing item PLN-NNNN"` | on `get`, `list`, `gaps`, `plan` |
+| A reference to a record that is not stored (an outcome naming an item) | `"outcome names missing item PLN-NNNN"` | on `get`, `list`, `gaps` |
 | An item past its due date | `"item PLN-NNNN is overdue (due <date> before as-of <date>)"` | on `get`, `list`, `gaps`, `plan` |
+
+The gap notes stored on a record, in the wordings of 2.4 and 2.6, are gaps too: `"title not stated"`, `"kind not in the known list, kept as work"`, `"impact out of range, treated as missing"`, `"impact is not an integer, treated as missing"`, `"required field missing: <field>"`, `"<N> unknown keys ignored: <names>"`, `"outcome not in the known list, kept as blocked"`, `"names no item of the <token> catalogue"`, `"names <N> items of the <token> catalogue: a person must choose"`, `"stale: the item is no longer in the <token> catalogue"`. The `defaults` rows are the wordings of 2.4 and 2.6 (`"<input>: <N> (default from criteria)"`, `"<w_ or default_ field>: <N> (default)"`, `"by_model: false (default)"`, `"references: not checked (...)"`); a defaults row is not a gap except in the plan, where the inputs a criteria supplied are listed as gap lines.
+
+**The order of the lines** is one everywhere a record shows its gaps and in the plan: what the fields lack (no objective, no owner, no due date, then for a collection item no question, source, collector, collect_by date), the notes stored on the record, then (in the plan only) the defaulted inputs of the criteria used (`impact`, `urgency`, `effort`), then each `waits_for` that is not stored, then the overdue line; each line once. In the plan every line but the overdue, objective and question lines is prefixed with the item: `"PLN-0003: item has no owner"`. The plan lists its live items by number, then each objective of a supplied GOALS snapshot that no live item aligns to, then each question of a supplied ASQ snapshot that no live collection item asks, each in ID order. A snapshot that was cut or has items left out is named in the notes: what it lacks is not shown as a gap.
 
 A gap is stated, never an error. Only a cycle (a `waits_for` chain that returns to itself, a `replaces` chain, a record that replaces itself) is a hard problem: the checker reports it and a write that would add one is refused. A `replaces` that names a record that is not stored is a note. A record shows its derived gaps, then the gap notes stored on it, each once; the date gaps (overdue) are derived only with `--as-of`. A gap never changes an exit code.
 
 ## 5. The plan (`plans-plan/1`)
 
-Exactly what it holds and in what order:
+Exactly what it holds and in what order. A done, dropped or superseded item is in NONE of it: it is not ranked, mapped, planned or listed in the gaps. A done item is found with `plans list --state done-stated` and `plans get`.
 
-1. **`ranked_items`**: every non-superseded, non-dropped item, ordered by score descending, then earlier `due` (null last), then lower ID. Each entry shows the item's id, title, kind, score, the arithmetic string, its derived state, its derived flags, owner, due, what it waits for, whether its inputs are by_model, and its label (`stated` for `approved-stated`, `draft` otherwise).
-2. **`collection_plan`**: every non-superseded, non-dropped collection item, ordered by `collect_by` (null last), then lower ID. Each entry shows the item's id, question, source, collector, collect_by, state and flags.
-3. **`alignment_map`**: for each objective referenced by any item's `aligns`, the list of PLN ids that align to it. Objectives are ordered by ID.
-4. **`next_steps`**: for each ready item (not blocked, not done-stated, not dropped-stated, not superseded), the item's id, owner, due, what it waits for, and state. Ordered by score descending, then earlier `due` (null last), then lower ID.
-5. **`gaps`**: every gap stated across all items and snapshots, each a single printable line, ordered by the item id or snapshot reference.
+1. **`ranked_items`**: every live item (state `planned` or `blocked`), the ready ones first and then the blocked ones, each group ordered by score descending, then earlier `due` (null last), then lower ID (number). Each entry has the keys of 1.5.
+2. **`collection_plan`**: every live collection item, ordered by `collect_by` (null last), then lower ID.
+3. **`alignment_map`**: for each objective a live item aligns to, the list of PLN ids that align to it, by number. Objectives are ordered by ID. An objective of a snapshot that no live item aligns to is a gap, not a row.
+4. **`next_steps`**: for each ready item (state `planned`), its id, owner, due, what it waits for (empty) and state, in the order of `ranked_items`. A blocked item is not in it.
+5. **`gaps`**: as in section 4.
+6. **`plan_sha256`** and **`decisions`** (1.5).
 
 ## 6. What is expected to change
 
 PLANS is especially fungible. The parts expected to change are:
 
 - **Ranking criteria**: the weights, the defaults, and the arithmetic formula may change as the owner learns what matters. The records hold the weights; the formula is fixed in these slices but may become configurable.
+- **The plan document**: its row keys (1.5), the order and wording of its gap lines (4) and the rule of its hash are the newest part of the design (settled in the reconciliation of 2026-12-08) and the most likely to move; a change is a new schema number.
 - **Collection plan scope**: which ASQ questions and PATH sources are collected may widen beyond the initial narrow scope.
-- **Outcome consumption**: the path from `drafted` to `tested` depends on an executor recording outcomes; the mechanism may change.
+- **Outcome consumption**: the path from `drafted` to `tested` depends on an executor recording outcomes; the mechanism may change. How a `blocked` outcome is shown (`blocked_reason`) may change with it.
 - **Alignment map**: the way items align to objectives may gain more structure (e.g. partial alignment, confidence).
 - **Next-steps schedule**: the scheduling logic may gain dependency graphs, multi-owner support, or calendar integration.
 - **Model-proposed rankings**: the `suggested` label and the rule that suggested inputs are ranked with defaults may be relaxed or tightened.
 - **ID schemes**: the ID prefixes and formats may change if the owner wants different identifiers.
-- **Gap detection**: new gap types may be added as the owner identifies more missing information.
+- **Gap detection**: new gap types and wordings may be added as the owner identifies more missing information; both the library and the checker take the one list of section 4.
+- **Reference rows**: the shape of a `reference_checks` row follows the family's and moves with it.
+- **Built since the first design**: the independent checker, `plans check` and the check before every write are built; `decide` (one command for approve and reject) is not, and `approve` and `reject` stand in its place.
 
 The records are plain and the arithmetic is simple so that these changes are additions, not rewrites.
+
+## Points the design left open, and the ruling
+
+The builder's 23 points and the checker's 18 points, folded into one table. "Wrong" says which side the ruling corrected (L the library, C the checker, D the design); each ruling has a test in tests/test_rulings.py (R1 to R21 of docs/decisions.md).
+
+| # | Point | Ruling | Wrong |
+|---|---|---|---|
+| 1 | The worked example prints 17 for PLN-0003 | 3×5 + 2×2 − 1×4 is 15; the order is unchanged (R1) | D |
+| 2 | Two definitions of `content_hash` | family ruling 1: every defined key but itself; a decision and `item_sha256` bind to every defined key (1.1.1) | D |
+| 3 | The states and flags | five states, flags `approved-stated` and `overdue` only; a rejection changes nothing (R4) | L (a third flag), D |
+| 4 | An outcome `blocked`, or a word not in the list | the winning outcome (any word) that is not done or dropped makes the item `blocked`, its number shown (R5) | L and C |
+| 5 | A decision on a printed plan | binds to `plan_sha256`; the hash is over the defined keys but itself and `decisions` (R6) | C (named it `content_hash`) |
+| 6 | `criteria_id` of the shipped default | `default` (R7) | none |
+| 7 | Lower ID | the lower number (R10) | D |
+| 8 | Where done and dropped items go | not in the plan at all; `list --state` and `get` find them (R9, R11) | L |
+| 9 | What blocks | any `waits_for` entry not `done-stated` (not stored, dropped, superseded, itself); no gap for a stored superseded one | L (an extra wording) |
+| 10 | `overdue` | on `planned` and `blocked` items only, by `due` only | none |
+| 11 | A cycle at `add` | refused, exit 1, nothing stored; on a damaged folder a read serves with exit 3 | none |
+| 12 | A missing or odd ranking input | stored null; `defaults` row of the shipped default; the plan states the default of the criteria used; not a whole number is `<input> is not an integer, treated as missing` (R3) | C |
+| 13 | Weights and default inputs out of range | clamped or read as the shipped value, with a note | none |
+| 14 | The plan's gap lines | prefixed with the item but the overdue, objective and question lines; one order (4, R8) | L and C |
+| 15 | The alignment map | only live items and only objectives they align to; a snapshot objective with no work is a gap (R16) | L |
+| 16 | `aligns` | only `goals:OBJ-NNNN` counts; an authority alone is "aligns to no objective" (R15) | L |
+| 17 | Suggested inputs | labelled `suggested`, ranked with the defaults; the numbers are not shown in the plan | L (showed them) |
+| 18 | Commands | `approve`/`reject` stand in for `decide`; `check` is built; `add` takes the kind first and `--date` | D |
+| 19 | The reference check | rows `{ref, checked, catalogue, item_sha256, reason}`, one per reference (R2) | D and C |
+| 20 | Decisions are idempotent | the same decision by the same name on the same target writes nothing | none |
+| 21 | A decision or an outcome naming a record not stored | a decision is hard (N10); an outcome is a gap and a note (R17) | C |
+| 22 | Intake details: caps, TOML dates, absolute paths in evidence | as built; evidence that looks like a path is left out with a gap | none |
+| 23 | Counts in the answer | `data.more` and a `cut:` note make the answer `cut: true`, counted | none |
+| 24 | What a row's `waits_for` shows | the entries not yet done (R13) | L |
+| 25 | The row keys | exactly those of 1.5; no rank, no defaulted list, no suggested numbers, no flags in a next step (R14) | L |
+| 26 | A snapshot item | usable only with a good ID and a 64-hex `sha256`; `content_sha256` must be the hash of the rest (R18) | C |
+| 27 | A title that is not stated | `(no title)` in the plan, as in every list (R20) | C |
+| 28 | Flags in a row | sorted by name (R19) | L |
+| 29 | N47 on a `get` | only an item needs the as-of note; a `get` of a criteria, outcome or decision judges no date | C |
+| 30 | Unknown keys of a file | ignored, with the gap note `<N> unknown keys ignored: <names>` | C |
+| 31 | The clean folder | one note on purpose: the `waits_for` to PLN-0099 that is not stored | none |
+| 32 | Writes | every write is checked by the checker first; a hard problem it would add refuses it (R21) | D |
 
 ## Decisions
 
@@ -385,24 +449,22 @@ The owner has decided:
 
 ### Computed lifecycle state
 
-No record stores a `state` field. Lifecycle state is COMPUTED on every read from the records present:
+No record stores a `state` field. Lifecycle state is COMPUTED on every read from the records present. There are exactly five states and two flags (docs/decisions.md):
 
-| Condition (checked in this order; the first that holds gives the state) | Computed state |
+| Condition (checked in this order; the first that holds gives the state) | State |
 |---|---|
-| Another stored record names this one in `replaces` | `superseded` |
-| Some stored decision on this record (bound to the record's current hash) has a winning decision of `approve` | `approved-stated` |
-| Some stored decision on this record (bound to the record's current hash) has a winning decision of `reject` | `rejected-stated` |
-| A stored outcome on this record (bound to the record's current hash) has outcome `done` | `done-stated` |
-| A stored outcome on this record (bound to the record's current hash) has outcome `dropped` | `dropped-stated` |
-| A stored outcome on this record (bound to the record's current hash) has outcome `blocked` | `blocked-stated` |
+| Another stored item names this one in `replaces` | `superseded` |
+| The outcome that counts on this item says `done` | `done-stated` |
+| The outcome that counts on this item says `dropped` | `dropped-stated` |
+| The outcome that counts says anything else (`blocked`, or a word not in the list), or some item it waits for is not `done-stated` | `blocked` |
 | None of the above | `planned` |
 
-A winning decision is the non-stale decision on the record with the later `date`, then the higher DEC number. A decision whose `target_sha256` is not the record's current hash is stale: it and its decisions count for nothing and are reported.
+The outcome that counts is the non-stale outcome on the item (its `item_sha256` is the item's current hash) with the later `date`, then the higher OUT number, whatever its word; an outcome on a superseded item counts for nothing. A winning decision is the non-stale decision on the item with the later `date`, then the higher DEC number. A decision or an outcome whose hash is not the record's current hash is stale: it counts for nothing and is reported. A rejection changes no state and shows no flag; a decision is never a state.
 
-Two additional flags are shown beside the state, never replacing it:
+Two flags are shown beside the state, never replacing it, sorted by name when both hold:
 
-- `overdue`: a `due` date before the `--as-of` date. Shown beside the state; it does not replace it.
-- `approved-stated`: a winning approve decision exists. Shown beside the state; it does not replace it.
+- `approved-stated`: the winning decision is an approve.
+- `overdue`: a `due` date before the `--as-of` date, on an item still to do (`planned` or `blocked`); a done item is never overdue.
 
 Without `--as-of` no record is `overdue` and the answer says in `notes` that this was not checked.
 
@@ -623,15 +685,15 @@ An independent checker is written by a different author than the builder. It rea
 
 For every scenario, a mutation is a single change to the input (a dropped field, a wrong type, a hostile string, an unknown word, a duplicate ID). Each mutation must produce a specific, expected outcome (refused, degraded with a note, cut). The mutation names the invariant it tests.
 
-### Independent oracle and fuzz
+### The checker is the oracle; the fuzz
 
-`tests/oracle.py` is a third statement of the state and trust properties, written by reachability over the records alone, importing neither the package nor the checker. `tests/fuzz.py` generates input from a seed: valid records, records with missing or wrong-type fields, hostile strings, unknown words, duplicate IDs. For each: the reader never raises; the exit is 0, 1, 2 or 3; the oracle agrees. `PLANS_FUZZ=N` sets the count (default 300).
+Every `--json` answer a test gets goes through `lint.check_answer`; every plan the library prints goes through `lint.check_plan` and equals `lint.derive_plan` (scores, arithmetic, order, the ready and blocked lists, the collection plan, the alignment map, the gaps and the plan hash); the states and flags shown equal `lint.derive_states`. `tests/test_fuzz.py` generates input from a seed: valid records, records with missing or wrong-type fields, hostile strings, unknown words, duplicate IDs, snapshots. For each: the reader never raises; the exit is 0, 1, 2 or 3 (1 only for a cycle); the same seed stores the same bytes; every answer and plan is accepted by the checker. `PLANS_FUZZ=N` sets the count (default 75) and `PLANS_FUZZ_START=K` the first seed.
 
 ### Scenarios with deliberate breaks
 
 `data/scenarios/<name>/` holds invented scenarios. Each has input files and an `expect.toml` stating what should happen. Scenarios include: `basic-plan` (a GOALS snapshot and an ASQ snapshot produce a ranked collection plan), `hostile-text` (planted instructions, command shapes, control characters), `empty-intake` (no files), `duplicate-intake` (same content twice), `stale-decision` (decision hash does not match), `missing-reason` (reject refused without reason), `over-cap` (more files than the cap), `unknown-kind` (kind not in the known list), `duplicate-id` (two files with one ID), `model-content` (a model drafts content, never approved without a person), `overdue-item` (due before as-of), `blocked-item` (waits_for an item not done), `waits-for-cycle` (a cycle in waits_for), `superseded-record` (another record replaces it), `missing-source` (collection item with no source).
 
-Each scenario, once its steps have run, is judged by the checker (no hard problem, every answer through `check_answer`, every plan through `check_plan`) and then broken on a copy at least eight ways (a decision naming a missing record, a stored `state`, a waits_for cycle, a hash that does not recompute, a gate word other than approve or two-person, a checked reference claiming a catalogue it does not match, ...): the checker must refuse every break.
+Each scenario, once its steps have run, is judged by the checker (no hard problem beyond those its `[expect] checker` names, every answer through `check_answer`, every plan through `check_plan`) and then broken at least ten ways on copies of its folder (a hash that does not recompute, a stored `state`, `score`, `rank` or `blocked`, a decision naming a missing item, a `waits_for` or `replaces` cycle, a weight out of range, a float, a control character, ...; an outcome naming a missing item, an item changed after its outcome or decision and an unknown key are only noted) and of its printed plan (one score or line of arithmetic changed, two items swapped, a blocked item among the ready ones, a done or superseded item ranked, a suggested item ranked with its own inputs or its label removed, a gap removed or invented, a collection, alignment or next-step row removed, the plan hash changed): the checker must refuse every break. The breaks are in `planslib/breaks.py`.
 
 ### Bounds
 
@@ -691,7 +753,7 @@ These were settled while the sibling libraries were built and reconciled. They h
 Each question states the default used unless told otherwise.
 
 1. **Should `plans add` accept a directory of TOML or JSON files as well as individual files?** Default: no, only individual files are accepted. A directory is an error (exit 2).
-2. **Should the reference check on a record default to unchecked when no catalogue is supplied?** Default: yes, `references_checked` is `false` and a `defaults` row says why.
+2. **Should the reference check on a record default to unchecked when no catalogue is supplied?** Default: yes, the row is `checked: false` and a `defaults` row says why.
 3. **Should `plans gaps` list overdue items, or both overdue and unworked objectives?** Default: both. Overdue items are listed as gaps; unworked objectives from a supplied GOALS snapshot are listed as gaps.
 4. **Should the MCP server support a `plans_add` tool?** Default: no. Add is a CLI-only command because it writes records and a person should be at the keyboard.
 5. **Should `plans approve` and `plans reject` be idempotent?** Default: yes. Approving an already-approved record exits 0 with a note; rejecting an already-rejected record exits 0 with a note.

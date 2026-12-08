@@ -13,9 +13,10 @@ Built (stages A and B of `docs/design.md`): the four records (`plans-item/1`, `p
 `plans-decision/1`), `add` from TOML or JSON files read as hostile input, `approve` and `reject` on one item or on one printed plan,
 the state and flags derived on every read, the ranking, the plan (`plans-plan/1`), the gaps in their exact wording, reference
 checks against catalogue snapshots, the private overlay, the read-only MCP server (600 calls a minute at most), invented examples
-made by running the library, nine scenarios, a seeded fuzz and the caps. Not built: the independent checker (written elsewhere, from
-the design alone: the hook `planslib/checkhook.py` calls it before every write and returns nothing for now), `check` and `decide`
-commands, authenticated decisions (the host's work, so `approved` and `rejected` do not exist yet), consuming an outcome to move an
+made by running the library, nine scenarios, a seeded fuzz and the caps. The independent checker (`planslib/lint.py`, written from
+the design alone and reconciled with the library) judges every answer and every plan in the tests, is run before every write (a write
+that would add a hard problem is refused) and is `plans check`. Not built: a `decide` command (`approve` and `reject` stand in its
+place), authenticated decisions (the host's work, so `approved` and `rejected` do not exist yet), consuming an outcome to move an
 item to `tested`, a model proposing rankings (inputs marked `by_model` are only labelled and set aside), dependency graphs beyond
 `waits_for`, multi-owner scheduling, a web interface. Real plans live in your own data folder, never in this repository, which ships
 invented examples. Python 3.11 or later, standard library only. Package `planslib`, command `plans`, token `plans`.
@@ -33,7 +34,7 @@ plans list --kind collection
 plans list --query dashboard
 plans get PLN-0004 --as-of 2026-06-01
 plans get PLN-0004 --section ranking --json
-plans get PLN-0002   # an outcome that says blocked is a stated note on the item, never a state
+plans get PLN-0002   # an outcome that says blocked makes the item blocked, with the outcome's number shown
 plans get DEC-0002   # outweighed by the later decision DEC-0003, still served
 plans get PLN-9999   # exit 2: an unknown ID, with the nearest valid IDs
 plans gaps --as-of 2026-06-01
@@ -55,6 +56,8 @@ plans approve PLN-0002 --by "Reviewer Two" --date 2026-03-12   # a dry run
 plans reject PLN-0002 --by "Reviewer Two" --date 2026-03-12 --reason "Not now." --json
 plans reject PLN-0002 --by "Reviewer Two" --date 2026-03-12   # exit 1: a reject needs a reason
 plans scenarios
+plans check --as-of 2026-06-01   # the independent checker over the data folder; exit 3: the examples hold one deliberate gap (0 is clean, 1 a problem, 2 unreadable)
+plans check --data planslib/data/examples --catalogue planslib/data/catalogues/goals-example.json --json   # exit 3
 ```
 
 Exit codes: 0 done; 3 served but incomplete (a damaged or odd data folder, a stale decision, outcome or reference, a cut, an
@@ -77,13 +80,13 @@ derived on every read.
 | State of an item | What makes it |
 |---|---|
 | `planned` | nothing below applies |
-| `blocked` | it waits for an item that is not `done-stated` (or one that is not stored): listed after the ready ones, with what it waits for |
-| `done-stated`, `dropped-stated` | the latest outcome bound to the item's current hash says `done` or `dropped` (a `blocked` outcome is only a note) |
+| `blocked` | it waits for an item that is not `done-stated` (or one that is not stored), or the latest outcome says `blocked` (or a word not in the list): listed after the ready ones, with what it waits for |
+| `done-stated`, `dropped-stated` | the latest outcome bound to the item's current hash says `done` or `dropped` |
 | `superseded` | another item names it in `replaces`; a decision or an outcome on it counts for nothing |
 
 Beside the state: `overdue` (with `--as-of D`, a `due` before D on an item still to do; without `--as-of` nothing is checked and the
-answer says so), `approved-stated` and `rejected-stated` (the winning decision: the non-stale one with the later date, then the higher
-number). A decision or an outcome written against another version of its item is stale and counts for nothing. Trust words are
+answer says so), `approved-stated` (the winning decision, the non-stale one with the later date, then the higher number, is an approve; a
+rejection changes no state and shows no flag). A decision or an outcome written against another version of its item is stale and counts for nothing. Trust words are
 `skeleton`, `drafted`, `reviewed`, `tested`; nothing a file says can make a record more than `drafted`.
 
 ## The ranking
@@ -92,7 +95,7 @@ number). A decision or an outcome written against another version of its item is
 missing input read as 3 for impact, urgency and effort alike, so a missing effort never favours an item; a `plans-criteria/1` record
 holds other weights (0 to 10) and defaults, chosen with `--criteria CRT-NNNN`. An input outside 1 to 5, or not a whole number, is read as
 missing with a gap note. Items are ordered by score (highest first), then the earlier `due` (none last), then the lower number; blocked
-items follow the ready ones, done items come last, dropped and superseded items are not in the plan. Inputs a model suggested
+items follow the ready ones; done, dropped and superseded items are not in the plan (`plans list --state done-stated` finds them). Inputs a model suggested
 (`by_model = true`) are ranked with the defaults and shown as `suggested` until a person writes a new item that takes them. Each row of the
 plan shows its sum, for example `3×4 + 2×5 − 1×2 = 20`.
 
@@ -100,8 +103,8 @@ plan shows its sum, for example `3×4 + 2×5 − 1×2 = 20`.
 
 `plans plan` prints `plans-plan/1` as the `data` of the answer: `ranked_items` (each with its score, its arithmetic, state, flags, owner,
 due, what it waits for, and its label `stated`, `suggested` or `draft`), `collection_plan` (question, source, collector, by when),
-`alignment_map` (objective to items), `next_steps` (each ready item), every gap in its exact wording, `plan_sha256` and the stated
-decisions bound to that hash. Gaps: an item that aligns to no objective; an objective of a supplied GOALS snapshot with no item; a
+`alignment_map` (objective to items), `next_steps` (each ready item), every gap in its exact wording, `plan_sha256` (the hash of every
+other key but `decisions`) and the stated decisions bound to that hash. Gaps: an item that aligns to no objective; an objective of a supplied GOALS snapshot with no item; a
 question of a supplied ASQ snapshot with no collection item; a collection item with no question, source, collector or date; an item
 with no owner, no due date, or no ranking input (the default used is stated); a `waits_for` naming an item that is not stored; an
 item past its due date. The plan only prints: it writes nothing and runs nothing.

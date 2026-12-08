@@ -83,7 +83,7 @@ class Read(unittest.TestCase):
         code, found, _ = run_json(["describe"], env={"HOME": "/nonexistent"})
         self.assertEqual(code, 0)
         self.assertEqual({c["name"] for c in found["commands"]},
-                         {"describe", "catalogue", "get", "list", "gaps", "plan", "template", "scenarios", "add", "approve", "reject"})
+                         {"describe", "catalogue", "get", "list", "gaps", "plan", "template", "scenarios", "add", "approve", "reject", "check"})
         self.assertEqual({t["name"] for t in found["tools"]},
                          {"plans_describe", "plans_get", "plans_list", "plans_find", "plans_gaps", "plans_plan"})
 
