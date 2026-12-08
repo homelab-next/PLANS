@@ -45,7 +45,8 @@ class Path(unittest.TestCase):
         answer = k.INPUTS / "path" / "answer-account.json"
         code, data, *_ = self.run_phase(answer, "--have", "address")
         self.assertEqual(code, 0)
-        row = next(b for b in data["built_from"] if b["name"] == "answer-account.json")
+        row = next(b for b in data["built_from"] if b["kind"] == "answer")
+        self.assertEqual(row["name"], "answer-ASK-path-account.json")        # D9: named for its question, whatever the file was called
         self.assertEqual((row["kind"], data["answers"]), ("answer", [{"asked": "ASK-path-account", "input": row["sha256"]}]))
         self.assertNotIn("GAP-path-account", [g["id"] for g in data["gaps"]])
         route = "address_to_asset > asset_to_accounts (2 hops)"
@@ -76,23 +77,35 @@ class Path(unittest.TestCase):
         calls = [json.loads(x) for x in log.read_text().splitlines()]
         self.assertEqual(calls, [["routes", "--start", "address", "--goal", "account"], ["routes", "--start", "address", "--goal", "host"]])
         self.assertEqual([a["asked"] for a in data["answers"]], ["ASK-path-account"])        # PATH's answer was for account; host is not in it
-        self.assertEqual(next(b for b in data["built_from"] if b["kind"] == "answer")["name"], "ASK-path-account")
+        self.assertEqual(next(b for b in data["built_from"] if b["kind"] == "answer")["name"], "answer-ASK-path-account.json")
         self.assertIn("GAP-path-host", [x["id"] for x in data["gaps"]])
         self.assertEqual(next(x for x in data["gaps"] if x["id"] == "GAP-path-host")["text"], "PATH could not be asked: PATH did not give a plan of routes")
 
-    def test_the_answers_hash_is_part_of_what_the_plan_was_built_from_and_a_saved_answer_replays_it(self):
+    def test_the_answers_hash_is_part_of_what_the_plan_was_built_from_and_a_saved_answer_replays_it_with_the_same_bytes(self):
         ask, _ = self.fake()
-        save = tmp(self)
-        code, first, text, _ = self.run_phase("--have", "address", "--ask", ask, "--save-answers", save)
-        self.assertEqual(code, 0)
-        [saved] = sorted(save.iterdir())
-        self.assertEqual(saved.name, "ASK-path-account.json")
-        code, replay, *_ = self.run_phase("--have", "address", saved)
-        self.assertEqual(first["answers"], replay["answers"])
-        self.assertEqual(first["gaps"], replay["gaps"])
-        self.assertEqual({i["id"]: i["sha256"] for i in first["items"]}, {i["id"]: i["sha256"] for i in replay["items"]})
-        again = self.run_phase("--have", "address", saved)[2]
-        self.assertEqual(again, k.run([self.g, self.cat, "--have", "address", saved, "--case", k.CASE, "--made-at", k.T1])[2])     # the same answer, the same bytes
+        out = tmp(self)
+        code, first, text, err = self.run_phase("--have", "address", "--ask", ask, "--out", out)
+        self.assertEqual((code, err), (0, ""))
+        [saved, doc] = sorted(out.iterdir(), key=lambda p: p.suffix != ".json")
+        first = phasedoc.parse(doc.read_text(encoding="utf-8"))[0]
+        self.assertEqual(saved.name, doc.name[:-3] + ".answer-ASK-path-account.json")        # D9: saved beside the document, named for it and the question
+        self.assertEqual(self.run_phase("--have", "address", "--ask", ask, "--out", out)[0], 1)    # the document is never written over
+        row = next(b for b in first["built_from"] if b["kind"] == "answer")
+        self.assertEqual((row["name"], first["answers"]), ("answer-ASK-path-account.json", [{"asked": "ASK-path-account", "input": row["sha256"]}]))
+        for handed in (saved, write(self.d, "some-other-name.json", json.loads(saved.read_text()))):           # under any name, with no command
+            code, replay, again, _ = self.run_phase("--have", "address", handed)
+            self.assertEqual(again, doc.read_text(encoding="utf-8"), "a saved answer handed in again gives the same bytes")
+        self.assertEqual([(b["label"], b["text"]) for s in k.steps(first) for b in s.get("beside", [])], [(b["label"], b["text"]) for s in k.steps(replay) for b in s.get("beside", [])])
+
+    def test_an_answer_saved_beside_a_document_is_never_written_over(self):
+        ask, _ = self.fake()
+        out = tmp(self)
+        write(out, "PLANS_20261214T090000Z.answer-ASK-path-account.json", "{}")
+        self.assertEqual(self.run_phase("--have", "address", "--ask", ask, "--out", out)[0], 0)
+        self.assertEqual((out / "PLANS_20261214T090000Z.answer-ASK-path-account.json").read_text(), "{}")
+
+    def test_a_save_answers_flag_is_gone(self):
+        self.assertEqual(self.run_phase("--have", "address", "--save-answers", tmp(self))[0], 2)
 
     def test_a_failure_is_a_gap_with_fixed_words_and_never_the_commands_own_text(self):
         ask, _ = self.fake(fail=True)

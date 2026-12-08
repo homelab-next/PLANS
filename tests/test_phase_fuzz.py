@@ -87,7 +87,7 @@ class Fuzz(unittest.TestCase):
                 problems, notes = phasedoc.check(str(doc), None, registry=reg)
                 self.assertEqual(problems, [], problems[:3])
                 if lint is not None:
-                    regfile = write(d, "registry.toml", phasereg.toml_text())
+                    regfile = k.REPO / "planslib" / "spine" / "data" / "registry.toml"
                     found, _ = lint.check_file(str(doc), str(regfile))
                     self.assertEqual(found, [], found[:3])
                     if seed % 4 == 0:

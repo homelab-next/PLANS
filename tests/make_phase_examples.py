@@ -96,16 +96,16 @@ def make(root):
         runs.append((name, folder / said, [Path(i) for i in inputs]))
         return folder / said
 
-    first = one("complete", [goals1, s2t1, cat["hunt"], cat["harden"], limits], "2026-12-14T09:00:00Z")
+    first = one("complete", [goals1, s2t1, cat["hunt"], cat["clear"], cat["harden"], limits], "2026-12-14T09:00:00Z")
     one("degraded", [variant, cat["hunt"]], "2026-12-14T09:00:00Z", "--have", "address")
     one("path", [variant, cat["hunt"], cat["harden"], inp / "path" / "answer-account.json"], "2026-12-14T09:00:00Z", "--have", "address")
     steps = {i["id"]: i for i in data_of(first)["items"]}
-    pick = {i["detail"]: i for i in steps.values() if i["kind"] == "step" and any(r["text"] == "GOAL-LOE-0001-E-01" for r in i["shown"] if r["label"] == "Goal")}
+    pick = {i["detail"]: i for i in steps.values() if i["kind"] == "step" and any(r["id"] == "GOAL-LOE-0001-E-01" for r in i["rests_on"])}
     hunt, record = pick["hunt:T1053.005"], pick["measure:unexplained-scheduled-tasks"]
     (derived / "outcome-done.toml").write_text(toml_outcome("out-hunt-done", hunt["id"], hunt["sha256"], "done", "", "2026-12-15T10:00:00Z"), encoding="utf-8")
     (derived / "outcome-partly.toml").write_text(toml_outcome("out-record-partly", record["id"], record["sha256"], "partly",
                                                               "The weekly check was made once.", "2026-12-15T11:00:00Z"), encoding="utf-8")
-    base = [first, goals2, s2t2, cat["hunt"], cat["harden"], limits, derived / "outcome-done.toml", derived / "outcome-partly.toml", ledger, learn]
+    base = [first, goals2, s2t2, cat["hunt"], cat["clear"], cat["harden"], limits, derived / "outcome-done.toml", derived / "outcome-partly.toml", ledger, learn]
     waiting = one("cycle-2-before-decision", base, "2026-12-21T09:00:00Z")
     proposed = data_of(waiting)["proposed"][0]["id"]
     sha = next(i["sha256"] for i in data_of(waiting)["items"] if i["id"] == proposed)
@@ -116,7 +116,7 @@ def make(root):
     other = one("incorporate-b", [goals1, cat["harden"]], "2026-12-13T09:00:00Z")
     mine = one("incorporate-a", [goals1, cat["hunt"]], "2026-12-14T09:00:00Z")
     one("incorporate", [goals1, cat["hunt"], mine], "2026-12-21T09:00:00Z", "--incorporate", str(other))
-    one("supersede", [first, goals2, s2t2, cat["hunt"], cat["harden"], cat["assess"], limits], "2026-12-21T09:00:00Z", "--supersede")
+    one("supersede", [first, goals2, s2t2, cat["hunt"], cat["clear"], cat["harden"], cat["assess"], limits], "2026-12-21T09:00:00Z", "--supersede")
     return [r for r in runs if r[0] != "cycle-2-before-decision"]
 
 

@@ -1,4 +1,4 @@
-"""`plans phase`: the phase-document contract (family contract part 17, revision 3) applied to PLANS.
+"""`plans phase`: the phase-document contract (family contract part 17, revision 4) applied to PLANS.
 
 PLANS is third in the main loop, after Strat2Task and GOALS. It is handed the goals and turns them into a course of action: one
 `step` for each library item that serves a goal (found by EXACT matching of the goal's `concerns` against the catalogue snapshots
@@ -27,7 +27,7 @@ from .spine.text import TOKEN as PLAIN, one_line
 TOKEN = "plans"
 STEP, COLLECTION, LIMIT = "step", "collection", "limit"
 PREFIX = {STEP: "STEP", COLLECTION: "COL", LIMIT: "LIM"}
-LIMITS_SCHEMA, CRITERIA_SCHEMA, LEDGER_SCHEMA = "plans-limits/1", "plans-criteria/1", "eval-ledger/1"
+LIMITS_SCHEMA, CRITERIA_SCHEMA, LEDGER_SCHEMA, ITEM_SCHEMA = "plans-limits/1", "plans-criteria/1", "eval-ledger/1", "plans-item/1"
 LOOP = ("hunt", "clear", "harden", "assess")
 EVAL = "eval"
 REF = re.compile(r"([a-z][a-z0-9]{1,15}):([A-Za-z0-9][A-Za-z0-9._:@-]{0,99})")
@@ -38,6 +38,14 @@ HEADING_CAP = phasedoc.GROUP_CAP
 LIMITS_HEADING = "Limits in force"
 QUESTION_ID = "ASK-path-{type}"
 CAP_WORDS = "At most {n} steps of a goal are planned at a time; the rest wait."
+DONE_LANE = "Already done by record"                     # D6: where a step is listed when the latest record about it says done
+NO_GOAL_HEADING = "Not aligned to a goal"
+NO_TASK = "no task names it"
+NO_ROLE_GAP = "hand in the Strat2Task document to see which role does each step"
+HAND = "hand-written"
+TASK_ID = re.compile(r"T-[0-9]{2,}")
+PLAN_ID = re.compile(r"PLN-[0-9]{4,}")
+OWNER = "owner:"                                       # the detail of a limit that came from a line of the owner's text
 
 
 class PhaseError(Exception):
@@ -51,8 +59,8 @@ class PhaseError(Exception):
 class Options:
     """What the command line says besides the inputs. `arguments` is what goes in the document's `arguments` (C15)."""
 
-    def __init__(self, have=(), ask=None, save_answers=None, incorporate=(), supersede=None, criteria=None, asker=None, ask_path=None):
-        self.have, self.ask, self.save_answers = list(have), ask, save_answers
+    def __init__(self, have=(), ask=None, incorporate=(), supersede=None, criteria=None, asker=None, ask_path=None):
+        self.have, self.ask = list(have), ask
         self.incorporate, self.supersede, self.criteria = list(incorporate), supersede, criteria
         self.asker = asker or askmod.ask
         self.ask_path = ask_path or {}
@@ -83,6 +91,25 @@ def some(ids, shown=4):
 
 def plural(n, one, many=None):
     return f"{n} {one}" if n == 1 else f"{n} {many or one + 's'}"
+
+
+def goal_of(item):
+    """The goal a step or a collection serves: the goal its `rests_on` names (a goal ID of GOALS's shape), else the `Goal` row an earlier
+    revision showed, else None (a hand-written step aligned to no goal)."""
+    for row in item.get("rests_on", []) if isinstance(item.get("rests_on"), list) else []:
+        if isinstance(row, dict) and isinstance(row.get("id"), str) and GOAL_ID.fullmatch(row["id"]):
+            return row["id"]
+    for row in item.get("shown", []) if isinstance(item.get("shown"), list) else []:
+        if isinstance(row, dict) and row.get("label") == "Goal" and isinstance(row.get("text"), str):
+            return row["text"]
+    return None
+
+
+def was_rejected(item):
+    """Whether a retired step was retired by a person's rejection: the decision is laid beside it (`Decision`, `rejected`), so the next
+    cycle knows, and a changed GOALS document alone does not bring it back."""
+    return any(isinstance(r, dict) and r.get("label") == "Decision" and str(r.get("text", "")).startswith("rejected")
+               for r in item.get("beside", []) if isinstance(item.get("beside"), list))
 
 
 def module_name(token):
@@ -149,6 +176,11 @@ def upstream(inp, ident):
     return {"kind": "upstream-item", "input": inp.sha256, "id": ident, "name": inp.name}
 
 
+def catalogue_cause(inp):
+    """A change caused by a catalogue snapshot: a `record` cause with no ID (a catalogue has none of its own: 17.5)."""
+    return {"kind": "record", "input": inp.sha256, "name": inp.name}
+
+
 def record_cause(inp, rec, kind="record"):
     row = {"kind": kind, "input": inp.sha256, "name": inp.name}
     if isinstance(rec, dict) and isinstance(rec.get("id"), str):
@@ -157,6 +189,24 @@ def record_cause(inp, rec, kind="record"):
 
 
 # ---------------------------------------------------------------- what is read
+
+def heading_of(text, ident):
+    """The heading a goal's steps are grouped under: the goal's own words, then its ID in brackets. The contract holds a heading to 60
+    characters (17.3), so where the whole does not fit, the period clause GOALS puts first (`By the end of <period>: `) is left to the
+    goal's `Period` and the statement after it is cut at a word with `...`; the goal's own text stays whole in GOALS's document, which
+    the bracketed ID names."""
+    tail = f" [{ident}]"
+    room = HEADING_CAP - len(tail)
+    words = text or ""
+    if len(words) > room and words.startswith("By the end of") and ": " in words:
+        words = words.split(": ", 1)[1]
+    if len(words) > room:
+        cut = words[:max(room - 3, 1)]
+        if " " in cut and not words[len(cut)].isspace():
+            cut = cut.rsplit(" ", 1)[0]
+        words = cut.rstrip(" ,;:") + "..."
+    return (words + tail) if words else ident
+
 
 class Goal:
     def __init__(self, item, doc, ctx):
@@ -184,6 +234,9 @@ class Goal:
         self.period = shown.get("Period") if isinstance(shown.get("Period"), str) else None
         under = item.get("rests_on") if isinstance(item.get("rests_on"), list) else []
         self.rests = [r for r in under if isinstance(r, dict) and isinstance(r.get("id"), str)]
+        self.task_ids = sorted(r["id"] for r in self.rests if TASK_ID.fullmatch(r["id"]))
+        self.heading = heading_of(self.text, self.id)
+        self.heading_whole = self.heading == f"{self.text} [{self.id}]"
 
 
 def clean_measure(measure, ctx, name):
@@ -244,6 +297,10 @@ class Spec:
         self.roles, self.rests, self.src, self.waits_for = [], [], {}, []
         self.id = self.done = self.deferred = None
         self.beside, self.words = [], []
+        self.roles_known = False
+        self.links = []
+        self.hand = self.rejected = self.released_from = None
+        self.hand_fields = {}
         self.extra_causes = []
         self.latest = self.latest_cause = self.text_override = self.frozen = self.old_id = self.frozen_measure = self.module_text = self.order_text = None
         self.limit_text = self.limit_input = self.limit_rec = None
@@ -254,8 +311,10 @@ class Spec:
             if item and item not in self.src[field]:
                 self.src[field].append(item)
 
-    def rest(self, inp, ident, cs=None):
+    def rest(self, inp, ident, cs=None, member=None):
         row = {"input": inp.sha256, "id": ident}
+        if member:
+            row["member"] = member
         if row not in [r for r, _ in self.rests]:
             self.rests.append((row, cs))
 
@@ -267,6 +326,8 @@ class Builder:
         self.used = set()
         self.asked, self.answers, self.answer_inputs = [], [], {}
         self.extra_rows = list(bf_extra)
+        self.top = {p: 0 for p in PREFIX.values()}
+        self.kept_owner, self.owner_rested, self.twice = [], set(), set()
         self.items_old = {}
         self.proposed = {}
         self.names = {"incorporate": [], "supersede": None}
@@ -276,10 +337,11 @@ class Builder:
         """Revise (its newest earlier document is among the inputs), supersede (--supersede), and incorporate (--incorporate). A plan
         revises one earlier plan or supersedes one, never both, and does not also incorporate the one it revises or supersedes: the
         newest plan among the inputs IS the one a plan revises (17.4), so a plan to incorporate is an older one."""
-        docs = list(self.loaded.documents_of(TOKEN))
         inc_hashes = set(self.opts.incorporate)
+        every = list(self.loaded.documents_of(TOKEN))
+        docs = list(self.loaded.documents_of(TOKEN, exclude=inc_hashes))     # D10: an incorporated plan is read, never revised from
         sup = self.opts.supersede
-        by_hash = {i.sha256: (i, d) for i, d in docs}
+        by_hash = {i.sha256: (i, d) for i, d in every}
         self.superseded = self.revised = None
         if sup:
             pick = docs[0] if sup is True and docs else by_hash.get(sup) if sup is not True else None
@@ -291,8 +353,7 @@ class Builder:
             self.revised = docs[0]
         chosen = self.revised or self.superseded
         if chosen is not None and chosen[0].sha256 in inc_hashes:
-            raise PhaseError("a plan revises one earlier plan or supersedes one, never both, and does not also incorporate it: "
-                             "the plan to incorporate is the newest among the inputs, so name the plan to revise or supersede")
+            raise PhaseError("a plan revises one earlier plan or supersedes one, never both, and does not also incorporate it")
         self.incorporated = [by_hash[h] for h in sorted(inc_hashes) if h in by_hash]
         for i, _ in docs:
             if chosen is None or i.sha256 != chosen[0].sha256:
@@ -319,11 +380,15 @@ class Builder:
                     self.goal_items[item["id"]] = item.get("state")
                     if item.get("state") == "current":
                         self.goals[item["id"]] = Goal(item, self.goals_input, ctx)
-        self.tasks = []
-        for inp, doc in self.loaded.documents_of("s2t"):
-            for item in doc.get("items", []):
+        self.tasks, self.s2t_input = {}, None
+        s2t = self.loaded.documents_of("s2t")
+        if s2t:
+            self.s2t_input = s2t[0][0]
+            for inp, _ in s2t[1:]:
+                ctx.skip(inp, "an older document of Strat2Task: the newest is used", False)
+            for item in s2t[0][1].get("items", []):
                 if isinstance(item, dict) and item.get("kind") == "task" and item.get("state") == "current" and isinstance(item.get("id"), str):
-                    self.tasks.append((inp, item))
+                    self.tasks[item["id"]] = item
         self.snaps, held = {}, {}
         for inp in self.loaded._all():
             if inp.kind == "catalogue":
@@ -437,10 +502,12 @@ class Builder:
                 spec.title = snap.items[ident]
                 spec.words = list(goal.words)
                 spec.rest(self.goals_input, gid, gcause)
-                spec.rest(snap.input, ident, upstream(snap.input, ident))
-                spec.because_of("text", upstream(snap.input, ident))
+                spec.rest(snap.input, ident, catalogue_cause(snap.input))
+                spec.because_of("text", catalogue_cause(snap.input))
                 spec.because_of("concerns", gcause)
                 spec.because_of("measure", gcause)
+                spec.because_of("group", gcause)
+                spec.because_of("because", gcause)
                 self._roles(spec, goal)
                 self.specs.append(spec)
                 have_step = True
@@ -451,6 +518,8 @@ class Builder:
                 spec.because_of("text", gcause)
                 spec.because_of("concerns", gcause)
                 spec.because_of("measure", gcause)
+                spec.because_of("group", gcause)
+                spec.because_of("because", gcause)
                 self.specs.append(spec)
                 have_step = True
                 if goal.measure["target"] is None and not goal.measure["target_in_words"]:
@@ -474,22 +543,77 @@ class Builder:
             if goal.dropped:
                 ctx.assume(f"ASM-concerns-dropped-{gid}", f"{plural(goal.dropped, 'entry', 'entries')} of what goal {gid} concerns "
                            "had neither the shape <library>:<id> nor a plain word and was left out.", "what the goal concerns")
+        if self.s2t_input is None and any(s.ref for s in self.specs):
+            ctx.gap("GAP-role", f"no Strat2Task document was handed in, so no step says which role does it: {NO_ROLE_GAP}", NO_ROLE_GAP, "person")
 
     def _roles(self, spec, goal):
-        effects = {r["id"] for r in goal.rests if re.fullmatch(r"E-[0-9]{2,}", r["id"])}
-        for inp, task in self.tasks:
-            under = task.get("under") if isinstance(task.get("under"), list) else []
-            concerns = task.get("concerns") if isinstance(task.get("concerns"), list) else []
-            if effects & set(under) and spec.ref in concerns:
-                for row in task.get("shown", []) if isinstance(task.get("shown"), list) else []:
-                    if isinstance(row, dict) and row.get("label") == "Role" and isinstance(row.get("text"), str):
-                        role = self.ctx.text(row["text"], inp.name, 80)
-                        if role and role not in spec.roles:
+        """Who does a step (revision 4): the Role of the task or tasks under the goal's effect whose own `concerns` hold the step's reference
+        (the goal's `rests_on` names its tasks); two tasks give both roles, in task ID order; a reference only the effect names has no
+        task, and the Role cell says so. Without the Strat2Task document there is no role at all (one gap, made once)."""
+        if self.s2t_input is None:
+            return
+        spec.roles_known = True
+        for tid in goal.task_ids:
+            task = self.tasks.get(tid)
+            if task is None or spec.ref not in (task.get("concerns") if isinstance(task.get("concerns"), list) else []):
+                continue
+            for row in task.get("shown", []) if isinstance(task.get("shown"), list) else []:
+                if isinstance(row, dict) and row.get("label") == "Role" and isinstance(row.get("text"), str):
+                    role = self.ctx.text(row["text"], self.s2t_input.name, 80)
+                    if role:
+                        if role not in spec.roles:
                             spec.roles.append(role)
-                            spec.rest(inp, task["id"], upstream(inp, task["id"]))
-                            spec.because_of("shown:Role", upstream(inp, task["id"]))
-                            self.used.add(inp.sha256)
-        spec.roles.sort()
+                        spec.rest(self.s2t_input, tid, upstream(self.s2t_input, tid))
+                        spec.because_of("shown:Role", upstream(self.s2t_input, tid))
+                        self.used.add(self.s2t_input.sha256)
+        if not spec.roles:
+            held = next((t for t in goal.task_ids if t in self.tasks), None)
+            spec.because_of("shown:Role", upstream(self.s2t_input, held) if held else upstream(self.goals_input, goal.id))
+
+    # -- work a person wrote by hand: PLANS's own `plans-item/1` records
+    def hand_written(self):
+        """A `plans-item/1` record of kind `work` is a step of its own, marked `From` `hand-written`, ranked with the rest and resting on
+        its record (`member` where it is in a folder). It aligns to a goal of this document where its `aligns` names one (`goals:<goal>`);
+        otherwise it is listed apart, with a gap. A record with no `id` of the shape `PLN-nnnn` cannot be rested on and is not used."""
+        ctx = self.ctx
+        parent = {}
+        for top in self.loaded.items:
+            for child in top.children:
+                parent[child.sha256] = top
+        for inp, rec in sorted(self.loaded.records(ITEM_SCHEMA), key=lambda p: (p[1].get("id") if isinstance(p[1].get("id"), str) else "", p[0].sha256)):
+            ident, title = rec.get("id"), rec.get("title")
+            if rec.get("kind") != "work":
+                ctx.skip(inp, "a collection record of PLANS: a collection is made from PATH's answer, so this one is not a step", False)
+                continue
+            if not (isinstance(ident, str) and PLAN_ID.fullmatch(ident) and isinstance(title, str) and title.strip()):
+                ctx.skip(inp, "a work record with no id of the shape PLN-nnnn, or no title, cannot be rested on: it is not used", False)
+                continue
+            holder = parent.get(inp.sha256)
+            self.used.add(inp.sha256)
+            if holder is not None:
+                self.used.add(holder.sha256)
+            aligns = rec.get("aligns") if isinstance(rec.get("aligns"), list) else []
+            wanted = sorted({e.split(":", 1)[1] for e in aligns if isinstance(e, str) and e.startswith("goals:")})
+            goals = [g for g in wanted if g in self.goals]
+            links = sorted({e for e in (rec.get("links") if isinstance(rec.get("links"), list) else [])
+                            if isinstance(e, str) and REF.fullmatch(e) and library_of(e.split(":", 1)[0])})
+            first = library_of(links[0].split(":", 1)[0]) if links else None
+            if not goals:
+                ctx.gap(f"GAP-aligns-{ident}", f"{ident} aligns to no goal of this document",
+                        "name a goal of this document in the record's `aligns` (goals:<goal ID>), or retire the record", "person")
+            for gid in goals or [None]:
+                spec = Spec(STEP, gid, f"item:{ident}", first or TOKEN)
+                spec.hand, spec.title, spec.links = rec, ctx.text(title, inp.name, 300), links
+                spec.hand_fields = {k: rec.get(k) for k in ("impact", "urgency", "effort", "by_model")}
+                spec.rest(inp if holder is None else holder, ident, record_cause(inp, rec), member=inp.sha256 if holder is not None else None)
+                if gid is not None:
+                    spec.rest(self.goals_input, gid, upstream(self.goals_input, gid))
+                for f in ("text", "concerns", "rests_on", "group", "because", "shown:Module", "shown:From"):
+                    spec.because_of(f, record_cause(inp, rec))
+                if gid is not None:
+                    spec.because_of("group", upstream(self.goals_input, gid))
+                    spec.because_of("because", upstream(self.goals_input, gid))
+                self.specs.append(spec)
 
     # -- asking PATH
     def explore_of(self, env, have):
@@ -524,7 +648,7 @@ class Builder:
         ctx = self.ctx
         types = sorted({t for g in self.goals.values() for t in g.paths})
         have = sorted(self.have)
-        self.routes, self.answer_hash = {}, {}
+        self.routes, self.answer_hash, self.answer_names = {}, {}, {}
         answers = [(i, i.value) for i in self.loaded._all() if i.kind == "answer"]
         self.answer_used = set()
         if have and types:
@@ -549,7 +673,6 @@ class Builder:
                     if ex is not None and self.route_of(ex, t)[0] is not None:
                         digest = askmod.digest(env)
                         found = (None, ex, digest, qid)
-                        self.extra_rows.append({"name": qid, "kind": "answer", "sha256": digest})
                         self.saved = getattr(self, "saved", {})
                         self.saved[qid] = env
                     else:
@@ -563,9 +686,10 @@ class Builder:
                     ctx.gap("GAP-have", "no kind of data on hand was given, so PATH cannot be asked where a kind is reached from",
                             "name the kinds of data on hand: `have` in a limits record, or --have TYPE", "person")
                 continue
-            inp, ex, digest, name = found
+            inp, ex, digest, _ = found
             if inp is not None:
                 self.used.add(inp.sha256)
+            name = self.answer_names.setdefault(digest, f"answer-{qid}.json")        # D9: an answer is named for its question, asked or handed in
             self.answers.append({"asked": qid, "input": digest})
             self.answer_hash[t] = (digest, name, qid, inp is not None)
             entry, route, reason = self.route_of(ex, t)
@@ -656,7 +780,7 @@ class Builder:
         for spec in specs:
             if spec.kind == STEP and spec.goal in self.goals:
                 for t in self.goals[spec.goal].paths:
-                    if t in self.routes and self.answer_hash[t][3]:
+                    if t in self.routes:
                         digest = self.answer_hash[t][0]
                         spec.beside.append({"label": "Route", "text": clip(f"{t}: {self.routes[t]}", 380), "input": digest})
                         spec.because_of("beside", {"kind": "answer", "input": digest, "id": self.answer_hash[t][2], "name": self.answer_hash[t][1]})
@@ -672,38 +796,41 @@ class Builder:
 
     # -- incorporate: another plan's steps that still serve a goal of this period
     def incorporate(self):
-        ctx, self.taken_in = self.ctx, []
+        self.taken_in, self.left_why = [], {}
         by_key = {(s.goal, s.key): s for s in self.specs if s.kind == STEP}
         for inp, doc in self.incorporated:
-            took, left = 0, {}
+            took = 0
+            self.used.add(inp.sha256)                 # D10: an incorporated plan is built from; it is never `unused`
             for item in doc.get("items", []):
                 if not (isinstance(item, dict) and item.get("kind") == STEP and item.get("state") == "current" and isinstance(item.get("detail"), str)):
                     continue
                 shown = {r.get("label"): r.get("text") for r in item.get("shown", []) if isinstance(r, dict)}
-                gid, key = shown.get("Goal"), item["detail"]
+                gid, key = goal_of(item), item["detail"]
                 token = key.split(":", 1)[0] if ":" in key else None
                 why = None
                 if gid not in self.goals:
-                    why = "serves no goal of this period"
+                    why = "serves-no-goal"
                 elif any(r["item"]["id"] == item["id"] and r["item"].get("sha256") == item.get("sha256") and r["result"] == "done"
                          for _, _, _, r in self.outs):
-                    why = "already done by record"
-                elif token and token != "measure" and token in self.snaps and key.split(":", 1)[1] not in self.snaps[token].items:
-                    why = "its library item is no longer in the catalogue"
+                    why = "done-by-record"
+                elif token and token not in ("measure", "item") and token in self.snaps and key.split(":", 1)[1] not in self.snaps[token].items:
+                    why = "no-longer-in-the-catalogue"
                 if why:
-                    left.setdefault(why, []).append(item["id"])
+                    self.left_why[(inp.sha256, item["id"])] = why
                     continue
                 took += 1
                 spec = by_key.get((gid, key))
                 if spec is None:
-                    spec = Spec(STEP, gid, key, token if token != "measure" else EVAL, key if token != "measure" else None)
+                    spec = Spec(STEP, gid, key, token if token not in ("measure", "item") else EVAL if token == "measure" else TOKEN,
+                                key if token not in ("measure", "item") else None)
                     spec.text_override = item["text"]
-                    spec.roles = [t for t in (shown.get("Role") or "").split("; ") if t]
+                    spec.roles = [t for t in (shown.get("Role") or "").split("; ") if t and t != NO_TASK]
+                    spec.roles_known = NO_TASK in (shown.get("Role") or "")
                     spec.words = [c for c in item.get("concerns", []) if c != key and ":" not in c] if isinstance(item.get("concerns"), list) else []
                     spec.frozen_measure = item.get("measure")
                     spec.rest(self.goals_input, gid, upstream(self.goals_input, gid))
                     spec.module_text = shown.get("Module")
-                    for f in ("text", "concerns", "measure", "shown:Role", "shown:Module"):
+                    for f in ("text", "concerns", "measure", "shown:Role", "shown:Module", "group", "because"):
                         spec.because_of(f, upstream(inp, item["id"]))
                     self.specs.append(spec)
                     by_key[(gid, key)] = spec
@@ -712,15 +839,18 @@ class Builder:
                 spec.because_of("shown:From", upstream(inp, item["id"]))
                 spec.because_of("rests_on", upstream(inp, item["id"]))
             self.taken_in.append((inp, doc, took))
-            if took:
-                self.used.add(inp.sha256)
-            for why, ids in sorted(left.items()):
-                n = len(self.taken_in)
-                ctx.assume(f"ASM-notin-{inp.name[:40]}-{why.split()[0]}", f"{plural(len(ids), 'step')} of {inp.name} not taken in ({why}): {some(ids)}.",
-                           "whether to take in the steps of that plan that serve no goal of this period")
-        for inp, doc in self.incorporated:
-            if not any(i.sha256 == inp.sha256 for i, _, t in self.taken_in if t):
-                pass
+
+    def not_taken_in(self, final):
+        """D10: for each incorporated plan, every current item of it that nothing in this document rests on, with its old text and why."""
+        rested = {(r["input"], r["id"]) for item in final.values() for r in item["rests_on"]}
+        rows = []
+        for inp, doc, _ in self.taken_in:
+            for item in doc.get("items", []):
+                if not isinstance(item, dict) or item.get("state") != "current" or item.get("legend") or (inp.sha256, item.get("id")) in rested:
+                    continue
+                rows.append({"from": inp.sha256, "item": item["id"], "text": item["text"],
+                             "why": self.left_why.get((inp.sha256, item["id"])) or "not-re-derived"})
+        return sorted(rows, key=lambda r: (r["from"], r["item"]))
 
     # -- the numbers and the order
     def key_of(self, item):
@@ -729,34 +859,63 @@ class Builder:
             return None
         if item["kind"] == LIMIT:
             return (None, d)
-        shown = {r.get("label"): r.get("text") for r in item.get("shown", []) if isinstance(r, dict)}
-        if item["kind"] in (STEP, COLLECTION) and isinstance(shown.get("Goal"), str):
-            return (shown["Goal"], d)
+        if item["kind"] in (STEP, COLLECTION):
+            return (goal_of(item), d) if goal_of(item) is not None or d.startswith("item:") else None
         return None
 
+    def read_released(self):
+        """The retired steps that a person's decision rejected, and those a later decision of a person lets go: an accept that is the LAST
+        decision handed in about the item. Only these; a changed GOALS document does not (it is said in an assumption)."""
+        self.released = {}
+        mine = {i["id"]: i for i in self.old_items.values() if i["kind"] == STEP and i.get("state") == "retired" and was_rejected(i)}
+        if not mine:
+            return
+        last = {}
+        for inp, rec in self.loaded.records(records.DECISION):
+            if records.problems(rec, phasereg.default()) or library_of(rec["about"]["library"]) != TOKEN or not records.counts(rec)[0]:
+                continue
+            item = mine.get(rec["about"]["item"])
+            if item is None or rec["about"]["item_sha256"] != item["sha256"]:
+                continue
+            key = (rec["made_at"], inp.sha256)
+            if item["id"] not in last or key > last[item["id"]][0]:
+                last[item["id"]] = (key, inp, rec)
+        for ident, (_, inp, rec) in last.items():
+            if rec["decision"] == "accept":
+                self.released[ident] = (inp, rec)
+
     def assign_ids(self, specs):
-        index = {}
+        index, rejected = {}, {}
         for item in self.old_items.values():
-            if item.get("state") != "retired":
-                k = self.key_of(item)
-                if k:
-                    index[k] = item["id"]
+            k = self.key_of(item)
+            if k and item.get("state") != "retired":
+                index[k] = item["id"]
+            elif k and item["kind"] == STEP and was_rejected(item):
+                rejected[k] = item
         top = {p: 0 for p in PREFIX.values()}
         for ident in self.old_items:
             for prefix in top:
                 if isinstance(ident, str) and ident.startswith(prefix + "-"):
                     top[prefix] = max(top[prefix], number_of(ident))
         self.top = top
+        self.decided_again = {}
         for spec in sorted(specs, key=lambda s: (s.kind, s.goal or "", s.key)):
             k = (spec.goal if spec.kind != LIMIT else None, spec.key)
             spec.old_id = index.pop(k, None)
+            was = rejected.get(k) if spec.old_id is None and spec.kind == STEP else None
+            if was is not None and was["id"] not in self.released and was["text"] == self.step_text(spec):
+                spec.rejected, spec.old_id = was, was["id"]               # a step a person rejected stays rejected, under its own ID
+            elif was is not None and was["id"] in self.released:
+                self.decided_again[was["id"]] = self.released[was["id"]]
             if spec.old_id:
                 spec.id = spec.old_id
             else:
                 prefix = PREFIX[spec.kind]
                 top[prefix] += 1
                 spec.id = f"{prefix}-{top[prefix]:04d}"
-            if self.superseded and spec.old_id:
+                if was is not None and was["id"] in self.released:
+                    spec.released_from = was["id"]
+            if self.superseded and spec.old_id and not spec.rejected:
                 spec.rest(self.old_input, spec.old_id, None)
 
     def goal_inputs(self, gid):
@@ -796,15 +955,18 @@ class Builder:
         scores = {gid: self.goal_inputs(gid) for gid in by_goal}
         limit_causes = [record_cause(i, r) for i, r in self.limits_inputs]
         crit = [self.criteria_cause] if self.criteria_cause else []
-        for gid in sorted(by_goal, key=lambda g: (-scores[g].score, g)):
-            inp = scores[gid]
+        for gid in sorted(by_goal, key=lambda g: (g is None, -scores[g].score, g or "")):
             steps = self.order_goal(by_goal[gid])
             for s in steps:
                 s.done = (s.latest == "done") if s.latest is not None else self.old_done(s)
             running = [s for s in steps if not s.done]
             for n, s in enumerate(running):
                 s.deferred = cap_spec if self.cap is not None and n >= self.cap else None
+            for n, s in enumerate(steps):
+                if s.done:              # a step that is done keeps what it was: the record sets its lane, never its item
+                    s.deferred = cap_spec if self.was_deferred(s, n) else None
             for s in steps:
+                inp = rank.read_inputs(s.hand_fields, self.criteria) if s.hand is not None else scores[gid]
                 arith = inp.arithmetic + (" (defaults)" if inp.defaulted else "")
                 loop = f"; {'mini-loop ' + str(loop_index(s.token) + 1) + ' of 4' if s.token in LOOP else 'after the mini-loop'}"
                 after = f"; after {', '.join(s.waits_for)}" if s.waits_for else ""
@@ -817,7 +979,7 @@ class Builder:
             self.rank_notes = getattr(self, "rank_notes", [])
             ordered += steps
             ordered += [c for c in specs if c.kind == COLLECTION and c.goal == gid]
-        defaulted = sorted(g for g in by_goal if scores[g].defaulted)
+        defaulted = sorted(g for g in by_goal if g is not None and scores[g].defaulted)
         if defaulted:
             d = self.criteria
             self.ctx.assume("ASM-rank-defaults", f"No ranking inputs were given for {some(defaulted)}: the defaults are used "
@@ -825,50 +987,77 @@ class Builder:
                             f"{d['w_impact']}, {d['w_urgency']}, {d['w_effort']}).", "the owner's ranking of each goal")
         return ordered
 
+    def was_deferred(self, spec, position):
+        """Whether a step that is done was deferred: as its earlier item says, else by its place among all the steps of its goal."""
+        old = self.old_items.get(spec.old_id) if getattr(spec, "old_id", None) else None
+        if old is not None:
+            return any(r.get("label") == "Deferred by" for r in old.get("shown", []))
+        return self.cap is not None and position >= self.cap
+
     def old_done(self, spec):
         old = self.old_items.get(spec.old_id) if getattr(spec, "old_id", None) else None
         rows = [r for r in (old or {}).get("beside", []) if r.get("label") == "Outcome"]
         return bool(rows) and rows[-1]["text"].split(":", 1)[0] == "done"
 
     # -- items
+    def step_text(self, s):
+        """What a step says: the catalogue's title and the item in brackets (`<title> (<token>:<id>)`), `Record <indicator>` for a measure,
+        a hand-written step's own title."""
+        if s.text_override:
+            return s.text_override
+        if s.hand is not None:
+            return clip(s.title, 380)
+        if s.token == EVAL:
+            return clip(f"Record {self.goals[s.goal].measure['indicator']}", 380)
+        return clip(f"{s.title} ({s.ref})" if s.title else s.ref, 380)
+
+    def why_goal(self, s):
+        """How a recommendation names the goal: its ID, and its own words too where the heading had to leave some out."""
+        goal = self.goals.get(s.goal)
+        if goal is None:
+            return None
+        return s.goal if goal.heading_whole else f'{s.goal} ("{goal.text}")'
+
     def make_item(self, s):
         rests = [dict(r) for r, _ in s.rests]
         if s.kind == LIMIT:
             return phasedoc.new_item(s.id, LIMIT, s.limit_text, rests_on=[{"input": s.limit_input.sha256, "id": s.limit_rec["id"]}], detail=s.key,
                                      group=LIMITS_HEADING, carried=True)
         gid = s.goal
-        group = gid if len(gid) <= HEADING_CAP else None
+        goal = self.goals.get(gid)
+        group = goal.heading if goal else NO_GOAL_HEADING if s.hand is not None else None
         if s.kind == COLLECTION:
-            shown = [{"label": "Goal", "text": gid}, {"label": "Module", "text": module_name("path")}, {"label": "Route", "text": s.route}]
+            shown = [{"label": "Module", "text": module_name("path")}, {"label": "Route", "text": s.route}]
             return phasedoc.new_item(s.id, COLLECTION, clip(f"Reach {s.path_type}: {s.route}", 380), rests_on=rests, detail=s.key, group=group,
                                      carried=True, shown=shown, recommended=True,
                                      because="PATH planned this route from the kinds of data on hand: run it in the workbench")
-        goal = self.goals[gid]
-        name = s.module_text or module_name(s.token)
-        if s.text_override:
-            text = s.text_override
-        elif s.token == EVAL:
-            text = f"Record {goal.measure['indicator']} for {gid}"
-        else:
-            text = f"Do {s.ref} toward {gid}" + (f": {s.title}" if s.title else "")
-        shown = [{"label": "Goal", "text": gid}, {"label": "Module", "text": name}]
+        name = s.module_text or (module_name(s.token) if s.token not in (None, TOKEN) else "no module named")
+        shown = [{"label": "Module", "text": name}]
         if s.roles:
             shown.append({"label": "Role", "text": "; ".join(s.roles)})
+        elif s.roles_known:
+            shown.append({"label": "Role", "text": NO_TASK})
         shown.append({"label": "Order", "text": s.order_text})
         if s.deferred is not None:
             shown.append({"label": "Deferred by", "text": s.deferred.id})
         if s.inc_from is not None:
             shown.append({"label": phasedoc.FROM_LABEL, "text": s.inc_from.name})
+        elif s.hand is not None:
+            shown.append({"label": phasedoc.FROM_LABEL, "text": HAND})
         if s.deferred is None:
-            if s.token == EVAL:
-                because = f"hand it to {name} next, if no outcome beside it says done: {gid} has a measure to record"
+            where = self.why_goal(s)
+            if s.hand is not None:
+                because = (f"do it next, if no outcome beside it says done: written by hand, and it aligns to {where}" if where
+                           else "do it next, if no outcome beside it says done: written by hand, and it aligns to no goal of this document")
+            elif s.token == EVAL:
+                because = f"hand it to {name} next, if no outcome beside it says done: {where} has a measure to record"
             elif s.inc_from is not None and s.frozen_measure is None and not s.title:
                 because = f"hand it to {name} next, if no outcome beside it says done: taken in from {s.inc_from.name}"
             else:
-                because = f"hand it to {name} next, if no outcome beside it says done: {gid} concerns {s.ref}, and the {s.token} catalogue holds it"
-        concerns = sorted(set(([s.ref] if s.ref else []) + s.words))
-        measure = goal.measure if s.token == EVAL and goal.measure else s.frozen_measure if s.token == EVAL else None
-        return phasedoc.new_item(s.id, STEP, clip(text, 380), rests_on=rests, detail=s.key, group=group, carried=True, shown=shown,
+                because = f"hand it to {name} next, if no outcome beside it says done: {where} concerns {s.ref}, and the {s.token} catalogue holds it"
+        concerns = sorted(set(([s.ref] if s.ref else []) + s.words + list(s.links)))
+        measure = goal.measure if s.token == EVAL and goal and goal.measure else s.frozen_measure if s.token == EVAL else None
+        return phasedoc.new_item(s.id, STEP, self.step_text(s), rests_on=rests, detail=s.key, group=group, carried=True, shown=shown,
                                  recommended=s.deferred is None, because=because if s.deferred is None else None, measure=measure,
                                  beside=None, concerns=concerns or None)
 
@@ -911,12 +1100,32 @@ class Builder:
                 out.append(r)
         return out
 
+    def hand_gone(self, oi):
+        """The cause that retires a hand-written step nothing derives now, else None (not handed in is not taken back): its record is no
+        longer in the folder it was handed in with, or the record is there and no longer aligns the step to its goal."""
+        names = {r["sha256"]: r["name"] for r in self.old["built_from"]}
+        ids = self.loaded.ids_by_hash()
+        for row in oi["rests_on"]:
+            if GOAL_ID.fullmatch(row["id"]):
+                continue
+            nows = [i for i in self.loaded.items if i.name == names.get(row["input"]) and i.kind != "unused"]
+            if not nows:
+                continue
+            for inp, rec in self.loaded.records(ITEM_SCHEMA):
+                if rec.get("id") == row["id"]:
+                    return record_cause(inp, rec)
+            if not any(row["id"] in ids.get(i.sha256, set()) for i in nows):
+                return {"kind": "record", "input": nows[0].sha256, "name": nows[0].name}
+        return None
+
     def retire_cause(self, oi):
         """The cause that retires an old item nothing derives now, or None: it is kept (not handed in is not taken back)."""
         key = self.key_of(oi)
         if key is None:
             return None
         goal_id, detail = key
+        if oi["kind"] == STEP and goal_id is None:
+            return self.hand_gone(oi)
         if oi["kind"] == LIMIT:
             return record_cause(*self.limits_inputs[0]) if self.limits_inputs else None
         if self.goals_input is None:
@@ -929,6 +1138,8 @@ class Builder:
         goal = self.goals.get(goal_id)
         if goal is None:
             return None
+        if oi["kind"] == STEP and detail.startswith("item:"):
+            return self.hand_gone(oi)
         if oi["kind"] == STEP and ":" in detail and not detail.startswith("measure:"):
             pair = tuple(detail.split(":", 1))
             if pair not in set(goal.refs):
@@ -949,6 +1160,7 @@ class Builder:
         self.read_limits()
         self.read_records()
         self.match()
+        self.hand_written()
         self.path()
         self.collections()
         self.incorporate()
@@ -961,7 +1173,11 @@ class Builder:
                 spec.because_of("rests_on", record_cause(inp, rec))
                 spec.because_of("detail", record_cause(inp, rec))
                 self.specs.append(spec)
+        self.read_released()
         self.assign_ids(self.specs)
+        # a step a person rejected stays rejected: it is not planned, ranked or counted for a cap, and its goal still naming it is said
+        self.rejected_again = [s for s in self.specs if s.rejected is not None]
+        self.specs = [s for s in self.specs if s.rejected is None]
         # a plan that supersedes is for what remains: a step the record says is done is not planned again
         self.dropped_done = {}
         if self.superseded:
@@ -981,7 +1197,7 @@ class Builder:
         fresh = {}
         for s in self.specs:
             fresh[s.id] = (s, self.make_item(s))
-        handed = {h for h in self.loaded.hashes()} | {r["sha256"] for r in self.extra_rows}
+        handed = {h for h in self.loaded.hashes()} | set(self.answer_names)
         final, causes = {}, {}
         for sid, (s, item) in fresh.items():
             old = self.old_items.get(sid) if self.revised else None
@@ -1012,7 +1228,7 @@ class Builder:
                 if oi.get("state") == "retired":
                     final[sid] = oi
                     continue
-                if str(oi.get("detail", "")).startswith("proposal:"):
+                if str(oi.get("detail", "")).startswith(("proposal:", OWNER)):
                     continue
                 gone = self.retire_cause(oi)
                 if gone is not None:
@@ -1030,11 +1246,127 @@ class Builder:
             if sid not in self.old_items or not self.revised:
                 causes.setdefault(sid, self.sort_causes([c for _, c in s.rests if c]
                                                         + (s.src.get("text", []) if s.kind == COLLECTION else [])))
+            if s.released_from and s.released_from in self.decided_again:
+                inp, rec = self.decided_again[s.released_from]
+                causes[sid] = [{"kind": "decision", "input": inp.sha256, "id": rec["id"], "name": inp.name}]
+        for spec in self.rejected_again:
+            ident = spec.id
+            ctx.gap(f"GAP-rejected-{ident}", f"{ident} was rejected and its goal still names it: decide again",
+                    f"hand in a new decision about {ident}: accept it to plan the step again, or reject it to leave it out", "person")
+            ctx.assume("ASM-rejected", "A step a person rejected stays rejected, under the ID it had: a new GOALS document that names its concern "
+                       "afresh does not bring it back; only a later decision of a person about it (or a change to its library item in the "
+                       "catalogue) does.", "whether a rejected step is still wanted")
+        self.owner_limits(final, causes)
+        kept += self.kept_owner
         self.proposals(final, causes)
         self.decide(final, causes)
+        self.lanes(final, fresh)
         self.final, self.causes, self.kept, self.order_ids = final, causes, kept, order_ids
         self.fresh = fresh
         return self.data()
+
+    def lanes(self, final, fresh):
+        """D6: a step whose latest record says done is listed under `Already done by record`; the lane is not in the hash, so the item is
+        as it was, and the record is named in its `beside`. A step not derived now keeps the lane it had."""
+        done = {sid for sid, (s, _) in fresh.items() if s.done}
+        for sid, item in final.items():
+            if item["kind"] != STEP or item["state"] == "retired":
+                item.pop("lane", None)
+            elif item["state"] == "current" and sid in fresh:
+                if sid in done:
+                    item["lane"] = DONE_LANE
+                else:
+                    item.pop("lane", None)
+
+    # -- limits in the owner's own words: a line of text becomes a limit only through a proposal a person took
+    def owner_limits(self, final, causes):
+        ctx = self.ctx
+        held = {}
+        for schema in (records.PROPOSAL, records.DECISION):
+            for inp, rec in self.loaded.records(schema):
+                if isinstance(rec.get("id"), str):
+                    held.setdefault(rec["id"], set()).add(inp.sha256)
+        self.twice = {i for i, shas in held.items() if len(shas) > 1}
+        rested, made, used_ids = set(), set(), set(self.old_items) | set(final)
+        by_key = {i.get("detail"): i for i in self.old_items.values() if str(i.get("detail", "")).startswith(OWNER)}
+        top = self.top["LIM"]
+        for inp, rec in sorted(self.loaded.records(records.PROPOSAL), key=lambda p: (p[1].get("id") or "", p[0].sha256)):
+            found = records.problems(rec, self.reg)
+            if found:
+                ctx.skip(inp, "the proposal is not whole: " + found[0], True)
+                continue
+            if rec["id"] in self.twice:
+                ctx.skip(inp, "its ID is also another record's: neither is used", False)
+                continue
+            match = inputs.match_proposal(rec, self.loaded)
+            if match.state == "found":
+                rested.add(match.id)
+            if library_of(rec["becomes"]["library"]) != TOKEN:
+                ctx.skip(inp, "a proposal for another module", False)
+                continue
+            if rec["becomes"].get("kind") != LIMIT:
+                ctx.skip(inp, "PLANS makes a limit from the owner's text, nothing else: a step comes from a goal, never from a line of text", False)
+                continue
+            if match.state != "found":
+                ctx.skip(inp, {"file-not-handed-in": "its file was not handed in: what it made is kept as it was",
+                               "line-gone": "no line of its file says it any more", "unreadable": "its source is unreadable"}[match.state], False)
+                continue
+            key = OWNER + match.id
+            old = by_key.get(key)
+            wanted = rec["becomes"].get("id")
+            if old is not None:
+                ident = old["id"]
+            elif wanted and wanted not in used_ids:
+                ident = wanted
+            else:
+                top += 1
+                while f"LIM-{top:04d}" in used_ids:
+                    top += 1
+                ident = f"LIM-{top:04d}"
+            if ident in made:
+                ctx.skip(inp, "a limit with its ID was made from another line: this one is not used", False)
+                continue
+            made.add(ident)
+            used_ids.add(ident)
+            if old is not None and old.get("state") == "retired":
+                ctx.skip(inp, "its limit is retired: an item never comes back", False)
+                continue
+            self.used.add(match.source.sha256)
+            self.used.add(inp.sha256)
+            taken = records.taken(rec)
+            said = ctx.text(rec["becomes"]["text"], inp.name, 300)
+            state = "current" if taken else (old["state"] if old else "proposed")
+            item = phasedoc.new_item(ident, LIMIT, said, state=state, rests_on=[{"input": match.source.sha256, "id": match.id}], detail=key,
+                                     group=LIMITS_HEADING, carried=True)
+            item["sha256"] = phasedoc.item_sha256(item)
+            prop = {"kind": "proposal", "input": inp.sha256, "id": rec["id"], "name": inp.name}
+            if old is not None and old["sha256"] == item["sha256"] and old["state"] == state:
+                final[ident] = old
+            else:
+                final[ident] = item
+                if state == "proposed":
+                    self.proposed[ident] = {"id": ident, "item": None, "change": "added", "text": said, "cause": prop, "carried": True}
+                elif old is None or old["state"] == "proposed" or old["sha256"] != item["sha256"]:
+                    causes[ident] = [prop]
+            self.owner_made = True
+        self.top["LIM"] = max(self.top["LIM"], top)
+        kept = []
+        for sid, oi in sorted(self.old_items.items()):
+            if not str(oi.get("detail", "")).startswith(OWNER) or sid in final or oi.get("state") == "retired" or not self.revised:
+                continue
+            verdict = self.loaded.recheck(self.old, oi)
+            now = next((i for i in self.loaded.texts() if oi["rests_on"] and i.name == {r["sha256"]: r["name"] for r in self.old["built_from"]}.get(oi["rests_on"][0]["input"])), None)
+            if verdict == "gone" and now is not None:
+                final[sid] = {**oi, "state": "retired"}
+                causes[sid] = [{"kind": "owner-line", "input": now.sha256, "id": oi["rests_on"][0]["id"], "name": now.name}]
+            else:
+                final[sid] = oi
+                kept.append(sid)
+        self.kept_owner = kept
+        self.owner_rested = rested
+        if any(i.get("detail", "").startswith(OWNER) and i["state"] != "retired" for i in final.values() if isinstance(i.get("detail"), str)):
+            ctx.assume("ASM-owner-limits", "A limit written in the owner's own words is shown, not applied: only a plans-limits/1 record changes the cap, "
+                       "the order, the waits or the ranking of goals.", "whether a limit in the owner's words was meant to change the plan")
 
     # -- lessons and decisions
     def proposals(self, final, causes):
@@ -1050,10 +1382,13 @@ class Builder:
                 if row["id"] in final and final[row["id"]].get("state") == "proposed":
                     self.proposed[row["id"]] = row
         for inp, doc in self.loaded.documents_of("learn"):
-            for item in doc.get("items", []):
+            items = [i for i in doc.get("items", []) if isinstance(i, dict)]
+            predates = not any("for" in i for i in items)                 # a document before revision 4 names the module in a shown label
+            for item in items:
                 shown = {r.get("label"): r.get("text") for r in item.get("shown", []) if isinstance(r, dict)} if isinstance(item.get("shown"), list) else {}
-                if not (isinstance(item, dict) and item.get("kind") == "proposal" and item.get("state") == "current"
-                        and isinstance(item.get("id"), str) and shown.get("For") == TOKEN):
+                to = shown.get("For") if predates else item.get("for")
+                if not (item.get("kind") == "proposal" and item.get("state") == "current"
+                        and isinstance(item.get("id"), str) and library_of(to) == TOKEN):
                     continue
                 self.used.add(inp.sha256)
                 key = "proposal:" + item["id"]
@@ -1071,13 +1406,9 @@ class Builder:
                 self.proposed[ident] = {"id": ident, "item": None, "change": "added", "text": text, "cause": cause_row, "carried": True}
 
     def decide(self, final, causes):
-        held = {}
+        twice = self.twice
         for inp, rec in self.loaded.records(records.DECISION):
-            if isinstance(rec.get("id"), str) and PLAIN.fullmatch(rec["id"]):
-                held.setdefault(rec["id"], []).append(inp)
-        twice = {i for i, many in held.items() if len(many) > 1}
-        for ident in sorted(twice):
-            for inp in held[ident]:
+            if isinstance(rec.get("id"), str) and rec["id"] in twice:
                 self.ctx.skip(inp, "its ID is also another record's: neither is used", False)
         for inp, rec in sorted(self.loaded.records(records.DECISION), key=lambda p: (p[1].get("made_at") or "", p[0].sha256)):
             found = records.problems(rec, self.reg)
@@ -1096,6 +1427,9 @@ class Builder:
                 self.ctx.skip(inp, "counts for nothing: " + records.counts(rec)[1], False)
                 self.ctx.read.append({**mark, "effect": "counts-for-nothing"})
                 continue
+            if about["item"] in self.decided_again and self.decided_again[about["item"]][1] is rec:
+                self.ctx.read.append({**mark, "effect": "applied"})        # the step is planned anew, under a new ID, because of this decision
+                continue
             now = final.get(about["item"])
             row = self.proposed.get(about.get("proposal"))
             fits = now is not None and (about["item_sha256"] == now["sha256"] or (row is not None and row["item"] is None and row["id"] == about["item"]))
@@ -1108,6 +1442,8 @@ class Builder:
                     final[about["item"]] = {**now, "state": "current"}
             elif now["state"] != "retired":
                 final[about["item"]] = {**now, "state": "retired"}
+                said = "rejected: " + clip(rec["reason"], 190) if rec.get("reason") else "rejected"
+                final[about["item"]]["beside"] = [*now.get("beside", []), {"label": "Decision", "text": said, "input": inp.sha256, "id": rec["id"]}]
             after = final[about["item"]]["state"]
             if row is not None and (rec["decision"] == "reject" or after != before):
                 del self.proposed[row["id"]]
@@ -1124,6 +1460,11 @@ class Builder:
         if self.kept:
             ctx.gap("GAP-kept", f"{plural(len(self.kept), 'item')} could not be re-checked or changed here, and {'is' if len(self.kept) == 1 else 'are'} kept as "
                     f"{'it was' if len(self.kept) == 1 else 'they were'}: {some(sorted(self.kept))}.", "hand in the inputs they rest on again", "hub")
+        for text in self.loaded.texts():
+            loose = [n for n, line in text.lines() if inputs.line_id(line) not in self.owner_rested]
+            if loose:
+                ctx.gap(f"GAP-lines-{text.name}"[:99], f"{plural(len(loose), 'line')} of {text.name} {'was' if len(loose) == 1 else 'were'} not turned "
+                        "into a limit.", "write a proposal for each line that is to become a limit, and have a person take it", "person")
         if any(s.input.sha256 in self.used for s in self.snaps.values()):
             ctx.assume("ASM-catalogue-current", "A catalogue snapshot handed in is taken as current.", "whether each catalogue is the library's current one")
         for name in sorted(ctx.cuts):
@@ -1152,7 +1493,7 @@ class Builder:
         self.items = items
         data = {
             "library": TOKEN, "version": __version__, "case": self.case, "made_at": self.made_at,
-            "built_from": sorted([*self.loaded.built_from(), *self.extra_rows], key=lambda r: (r["name"], r["sha256"], r["kind"])),
+            "built_from": sorted(self.built_rows(), key=lambda r: (r["name"], r["sha256"], r["kind"])),
             "revised_from": {"name": self.old_input.name, "sha256": self.old["sha256"]} if self.revised else None,
             "items": items, "assumptions": sorted(ctx.assumed.values(), key=lambda a: a["id"]),
             "gaps": sorted(ctx.gaps.values(), key=lambda g: g["id"]), "changes": [],
@@ -1163,9 +1504,10 @@ class Builder:
             "suggested_timing": [{"text": "Run this again when the next GOALS document, a catalogue, an answer of PATH or an outcome is handed in.",
                                   "label": "suggestion"}],
         }
-        taken = [{"name": i.name, "sha256": d["sha256"]} for i, d, n in self.taken_in if n]
+        taken = [{"name": i.name, "sha256": d["sha256"]} for i, d, n in self.taken_in]
         if taken:
             data["incorporates"] = sorted(taken, key=lambda r: (r["name"], r["sha256"]))
+            data["not_taken_in"] = self.not_taken_in(final)
         args = self.opts.arguments(self.names)
         if args:
             data["arguments"] = args
@@ -1182,6 +1524,20 @@ class Builder:
             data["changes"] = rows
         data["headline"] = self.headline(live)
         return data
+
+    def built_rows(self):
+        """`built_from`: every input, and an answer of PATH named `answer-<asked id>.json` whether it was handed in (under any file name) or
+        asked for (D9), so that a replay from the saved files gives the same bytes. An asked answer is a row of its own."""
+        rows = []
+        for row in self.loaded.built_from():
+            if row["kind"] == "answer" and row["sha256"] in self.answer_names:
+                row = {**row, "name": self.answer_names[row["sha256"]]}
+            rows.append(row)
+        handed = {r["sha256"] for r in rows if r["kind"] == "answer"}
+        for digest, name in sorted(self.answer_names.items()):
+            if digest not in handed:
+                rows.append({"name": name, "kind": "answer", "sha256": digest})
+        return [*rows, *self.extra_rows]
 
     def not_carried(self):
         rested = {r["id"] for i in self.final.values() for r in i["rests_on"] if r["input"] == self.superseded[0].sha256}
@@ -1207,11 +1563,11 @@ class Builder:
             return "Nothing was handed in: a plan needs a GOALS document and the catalogues of the libraries its goals name."
         if self.goals_input is None:
             return "No GOALS document was handed in: hand it in, with the catalogues of the libraries its goals name, and a plan can be made."
-        ready = [i for i in live if i.get("recommended")]
-        latest = lambda i: ([b for b in i.get("beside", []) if b["label"] == "Outcome"] or [{"text": ""}])[-1]["text"].split(":", 1)[0]
-        done = [i for i in live if latest(i) == "done"]
+        done = [i for i in live if i.get("lane") == DONE_LANE]
+        rest = [i for i in live if i.get("lane") != DONE_LANE]
+        ready = [i for i in rest if i.get("recommended")]
         waits = len([g for g in self.ctx.gaps.values() if g["for"] == "person"]) + len(self.proposed)
-        return (f"{plural(len(live), 'step')} toward {plural(len(self.goals), 'goal')}: {len(ready)} to hand on, {len(live) - len(ready)} deferred, "
+        return (f"{plural(len(live), 'step')} toward {plural(len(self.goals), 'goal')}: {len(ready)} to hand on, {len(rest) - len(ready)} deferred, "
                 f"{len(done)} already done by record; {waits} {'waits' if waits == 1 else 'wait'} for a person.")
 
 

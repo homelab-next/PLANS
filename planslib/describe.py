@@ -45,8 +45,7 @@ COMMANDS = (
     {"name": "plan", "emits": contract.ANSWER, "arguments": ["as-of", "criteria", "catalogue", "document"],
      "action_effect": "read-only", "example": ["plan", "--as-of", "2026-06-01", "--json"]},
     {"name": "phase", "emits": "phase-document/1",
-     "arguments": ["inputs", "case", "made-at", "out", "context", "json", "catalogue", "have", "ask", "incorporate", "supersede", "criteria",
-                   "save-answers"], "action_effect": "read-only", "example": ["phase", "--json"]},
+     "arguments": ["inputs", "case", "made-at", "out", "context", "json", "catalogue", "have", "ask", "incorporate", "supersede", "criteria"], "action_effect": "read-only", "example": ["phase", "--json"]},
     {"name": "template", "emits": contract.ANSWER, "arguments": ["kind"], "action_effect": "read-only",
      "example": ["template", "item", "--json"]},
     {"name": "check", "emits": contract.ANSWER, "arguments": ["as-of", "catalogue"], "action_effect": "read-only",
@@ -88,14 +87,12 @@ PHASE = {
                       "and PATH's answers (or its command) for each kind of data a goal names",
     "supersede": {"option": "--supersede"},
     "arguments": ["have", "criteria", "incorporate", "supersede"],
-    "registry_adds": {"kinds": {"plans": {"step": "STEP-[0-9]{4,}", "collection": "COL-[0-9]{4,}", "limit": "LIM-[0-9]{4,}"}},
-                      "schemas": {"plans": ["plans-limits/1"]}},
 }
 
 
 def build():
     return {
-        "schema": contract.DESCRIBE, "contract": CONTRACT, "part17_revision": 3, "phase": dict(PHASE),
+        "schema": contract.DESCRIBE, "contract": CONTRACT, "part17_revision": 4, "phase": dict(PHASE),
         "library": TOKEN, "version": __version__,
         "title": "Rank and link planned work and print a plan: records, gaps and a plan document",
         "schemas": {name: dict(rule) for name, rule in SCHEMAS.items()},

@@ -96,7 +96,6 @@ def parser():
     ph.add_argument("--supersede", nargs="?", const=True, default=None, metavar="FILE",
                     help="start fresh and replace an earlier plan (the newest among the inputs, or FILE)")
     ph.add_argument("--criteria", help="the id of the plans-criteria/1 record that ranks the goals")
-    ph.add_argument("--save-answers", dest="save_answers", metavar="DIR", help="save what PATH answered, one file for each question")
     for word in ("outcome", "issue"):
         form = sub.add_parser(word, help=f"`{word} new`: print the blank {word} form to fill")
         form.add_argument("action", choices=["new"])

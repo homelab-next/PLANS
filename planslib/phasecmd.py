@@ -7,30 +7,14 @@ from pathlib import Path
 
 from . import context, phase, phasereg
 from .spine import inputs, phasedoc, records
-from .spine.canon import canonical, sha256
+from .spine.canon import canonical
 from .spine.text import is_time
 
 MAX_OBJECTS = 100
-CATALOGUE_BYTES = 16 << 20
 
 
 def say(message):
     print(f"plans: {message}", file=sys.stderr)
-
-
-def _catalogue_input(path):
-    """A `--catalogue` file: a catalogue snapshot may be larger than a record (the spine reads a record at most 200,000 bytes), so
-    one is read here up to 16 MB; anything else is read as any input is."""
-    path = Path(path)
-    try:
-        if path.is_file() and not path.is_symlink() and path.stat().st_size <= CATALOGUE_BYTES:
-            raw = path.read_bytes()
-            value = phasedoc.loads(raw.decode("utf-8"))
-            if isinstance(value, dict) and value.get("schema") == inputs.CATALOGUE:
-                return inputs.Input(path.name, "catalogue", sha256(value), value)
-    except (OSError, ValueError, UnicodeDecodeError, RecursionError):
-        pass
-    return inputs.read_input(path, phasereg.default())
 
 
 def read_all(paths, catalogues=()):
@@ -44,7 +28,7 @@ def read_all(paths, catalogues=()):
             found.append(inputs._unused(os.path.basename(os.fspath(path)) or "input", "cannot be read"))
     for path in catalogues:
         try:
-            found.append(_catalogue_input(path))
+            found.append(inputs.read_input(path, phasereg.default()))
         except Exception:
             found.append(inputs._unused(os.path.basename(os.fspath(path)) or "input", "cannot be read"))
     return found
@@ -97,8 +81,7 @@ def resolve(args, environ):
         supersede = inp.sha256
     if supersede and supersede is not True and supersede in hashes:
         raise phase.PhaseError("a plan revises one earlier plan or supersedes one, never both, and does not also incorporate it")
-    opts = phase.Options(have=args.have or [], ask=command, save_answers=getattr(args, "save_answers", None), incorporate=hashes,
-                         supersede=supersede, criteria=args.criteria)
+    opts = phase.Options(have=args.have or [], ask=command, incorporate=hashes, supersede=supersede, criteria=args.criteria)
     return overlay, opts, extra
 
 
@@ -125,17 +108,6 @@ def run(args, environ=None):
         say(bad.message)
         return 2
     code = phasedoc.exit_code(data)
-    if opts.save_answers and getattr(builder, "saved", None):
-        folder = Path(opts.save_answers)
-        if not folder.is_dir():
-            say("the folder for the answers does not exist")
-            return 2
-        for name, env in sorted(builder.saved.items()):
-            try:
-                with open(folder / (name + ".json"), "xb") as handle:
-                    handle.write(canonical(env) + b"\n")
-            except FileExistsError:
-                pass
     if args.out is not None:
         try:
             name = phasedoc.write(args.out, phase.TOKEN, args.made_at, text)
@@ -145,6 +117,12 @@ def run(args, environ=None):
         except (FileNotFoundError, NotADirectoryError):
             say("the folder to write into does not exist")
             return 2
+        for qid, env in sorted(getattr(builder, "saved", {}).items()):          # D9: each answer obtained is saved beside the document
+            try:
+                with open(Path(args.out) / f"{name[:-3]}.answer-{qid}.json", "xb") as handle:
+                    handle.write(canonical(env) + b"\n")
+            except (FileExistsError, OSError):
+                pass
         if not args.json:
             print(name)
     if args.json:

@@ -38,12 +38,26 @@ def run(argv):
     return code, data, text, err.getvalue()
 
 
-def goals_doc(folder, goals, name="GOALS_20261212T090000Z.md", made_at="2026-12-12T09:00:00Z", states=None):
+def s2t_doc(folder, tasks, name="S2T_20261210T090000Z.md", made_at="2026-12-10T09:00:00Z"):
+    """A Strat2Task-shaped document (invented): tasks is a list of {id, concerns, role}; the chain above them is not needed."""
+    items = []
+    for t in tasks:
+        item = {"carried": True, "id": t["id"], "kind": "task", "state": "current", "text": "Task " + t["id"], "rests_on": [], "concerns": sorted(t["concerns"]),
+                "shown": [{"label": "Role", "text": t["role"]}]}
+        items.append(item)
+    data = {"library": "s2t", "version": "0.1.0", "case": None, "made_at": made_at, "headline": "invented", "built_from": [], "revised_from": None,
+            "items": items, "assumptions": [], "gaps": [], "changes": [], "proposed": [], "asked": [], "answers": [], "read": [], "unused": [],
+            "suggested_timing": []}
+    return write(folder, name, phasedoc.render(phasedoc.prepare(data)[0]))
+
+
+def goals_doc(folder, goals, name="GOALS_20261212T090000Z.md", made_at="2026-12-12T09:00:00Z", states=None, s2t=None):
     """A GOALS-shaped document (invented): goals is a list of {id, concerns, measure?}; the line and the chain are not needed."""
     items = []
     for g in goals:
         item = {"carried": True, "id": g["id"], "kind": "goal", "state": (states or {}).get(g["id"], "current"), "text": g.get("text", "By the end of the period: " + g["id"]),
-                "rests_on": [{"id": g.get("effect", "E-01"), "input": "a" * 64}], "shown": [{"label": "Period", "text": "the period"}]}
+                "rests_on": [{"id": g.get("effect", "E-01"), "input": "a" * 64}, *({"id": t, "input": s2t} for t in g.get("tasks", []))],
+                "shown": [{"label": "Period", "text": "the period"}]}
         if g.get("concerns"):
             item["concerns"] = sorted(g["concerns"])
         if g.get("measure"):
@@ -86,7 +100,7 @@ def steps(data, state="current"):
 
 
 def by_detail(data, goal, detail):
-    return next(i for i in data["items"] if i["kind"] == "step" and i.get("detail") == detail and any(r["label"] == "Goal" and r["text"] == goal for r in i["shown"]))
+    return next(i for i in data["items"] if i["kind"] == "step" and i.get("detail") == detail and any(r["id"] == goal for r in i["rests_on"]))
 
 
 def gap_texts(data):
@@ -101,7 +115,7 @@ def hub_check(test, doc_text, inputs, name="PLANS_20261214T090000Z.md"):
         test.skipTest("HUB is not beside this repository")
     work = tmp(test)
     doc = write(work, name, doc_text)
-    reg = write(work, "registry.toml", phasereg.toml_text())
+    reg = REPO / "planslib" / "spine" / "data" / "registry.toml"           # HUB's registry, as vendored: nothing is added to it any more
     alone = lint.check_file(str(doc), str(reg))
     withs = lint.check_with_inputs(str(doc), [str(i) for i in inputs], str(reg))
     test.assertEqual((alone[0], withs[0]), ([], []), (alone, withs))

@@ -33,7 +33,7 @@ class Matching(Base):
         code, data, *_ = self.phase(g, *self.cats(hunt={"T1053.005": "Scheduled Task"}))
         self.assertEqual(code, 0)
         [step] = k.steps(data)
-        self.assertEqual(step["text"], "Do hunt:T1053.005 toward GOAL-LOE-0001-E-01: Scheduled Task")
+        self.assertEqual(step["text"], "Scheduled Task (hunt:T1053.005)")
         self.assertEqual({r["label"]: r["text"] for r in step["shown"]}["Module"], "HUNT")
         self.assertEqual(step["concerns"], ["hunt:T1053.005", "scheduled-tasks"])
         self.assertEqual(step["detail"], "hunt:T1053.005")
@@ -76,7 +76,7 @@ class Matching(Base):
         g = self.goals([{"id": "GOAL-LOE-0001-E-01", "concerns": ["w"], "measure": k.measure()}])
         _, data, *_ = self.phase(g)
         [step] = k.steps(data)
-        self.assertEqual(step["text"], "Record count at the weekly check for GOAL-LOE-0001-E-01")
+        self.assertEqual(step["text"], "Record count at the weekly check")
         self.assertEqual(step["measure"]["id"], "m-one")
         self.assertEqual({r["label"]: r["text"] for r in step["shown"]}["Module"], "EVAL")
 
@@ -184,9 +184,9 @@ class Order(Base):
         g = self.goals([{"id": "GOAL-LOE-0001-E-01", "concerns": ["w"], "measure": k.measure()}])
         crit = write(self.d, "crit.toml", 'schema = "plans-criteria/1"\nid = "CRT-0002"\nw_impact = 1\nw_urgency = 1\nw_effort = 1\n')
         _, plain, *_ = self.phase(g, crit)
-        self.assertIn("3×3 + 2×3", k.steps(plain)[0]["shown"][2]["text"])
+        self.assertIn("3×3 + 2×3", {r["label"]: r["text"] for r in k.steps(plain)[0]["shown"]}["Order"])
         _, named, *_ = self.phase(g, crit, "--criteria", "CRT-0002")
-        self.assertIn("1×3 + 1×3 − 1×3 = 3", k.steps(named)[0]["shown"][2]["text"])
+        self.assertIn("1×3 + 1×3 − 1×3 = 3", {r["label"]: r["text"] for r in k.steps(named)[0]["shown"]}["Order"])
         self.assertEqual(named["arguments"], {"criteria": "CRT-0002"})
         _, missing, *_ = self.phase(g, "--criteria", "CRT-0009")
         self.assertTrue(any("CRT-0009" in x for x in k.gap_texts(missing)))
@@ -280,7 +280,7 @@ class Items(Base):
         [step] = k.steps(data)
         ids = {b["name"]: b["sha256"] for b in data["built_from"]}
         self.assertEqual(sorted((r["input"], r["id"]) for r in step["rests_on"]), sorted([(ids[g.name], "GOAL-LOE-0001-E-01"), (ids[cat.name], "T1")]))
-        self.assertEqual(step["group"], "GOAL-LOE-0001-E-01")
+        self.assertEqual(step["group"], "GOAL-LOE-0001-E-01 [GOAL-LOE-0001-E-01]")        # the goal's own words, then its ID in brackets
         self.assertNotIn("under", step)          # `under` names items of the same document; the goal is an upstream item (docs/notes.md)
 
     def test_limits_become_limit_items_resting_on_the_record(self):
@@ -379,7 +379,10 @@ class Modes(Base):
         g = self.goals([{"id": "GOAL-LOE-0001-E-01", "concerns": ["w"]}])
         _, first, *_ = self.phase(g)
         old = write(self.d, "PLANS_20261214T090000Z.md", phasedoc.render(first))
-        for extra in (["--incorporate", old], ["--supersede", old, "--incorporate", old]):
+        code, data, text, err = self.phase(g, old, "--incorporate", old, at=k.T2)       # D10: a plan handed in to be incorporated is never revised from
+        self.assertEqual((code, data["revised_from"], [i["name"] for i in data["incorporates"]]), (0, None, [old.name]))
+        self.assertNotIn({"name": old.name, "why": "an earlier document of this module", "fault": False, "role": "earlier"}, data["unused"])
+        for extra in (["--supersede", old, "--incorporate", old],):
             code, data, text, err = self.phase(g, old, *extra, at=k.T2)
             self.assertEqual((code, data), (2, None), extra)
             self.assertIn("never both", err)
@@ -403,10 +406,10 @@ class Modes(Base):
         taken = [s for s in k.steps(data) if any(r["label"] == "From" for r in s["shown"])]
         harden = k.by_detail(data, "GOAL-LOE-0001-E-01", "harden:M1") if any(s["detail"] == "harden:M1" for s in taken) else None
         self.assertIsNone(harden)       # its library item is no longer in the (emptied) catalogue
-        notin = " ".join(x["text"] for x in data["assumptions"])
-        self.assertIn("its library item is no longer in the catalogue", notin)
-        self.assertIn("serves no goal of this period", notin)
-        self.assertIn("already done by record", notin)
+        notin = {r["why"] for r in data["not_taken_in"]}          # D10, in place of the `ASM-notin-*` assumptions
+        self.assertEqual(notin, {"no-longer-in-the-catalogue", "serves-no-goal", "done-by-record"})
+        self.assertTrue(all(r["from"] == other["sha256"] and r["text"] for r in data["not_taken_in"]))
+        self.assertEqual([a["id"] for a in data["assumptions"] if a["id"].startswith("ASM-notin")], [])
         self.assertEqual({d["detail"] for d in taken}, {"hunt:T1"})       # the one it also derived itself: the same step, now resting on the plan too
 
     def test_incorporate_adds_each_taken_step_resting_on_the_plan_it_came_from_and_shows_from(self):
@@ -436,7 +439,7 @@ class Gaps(Base):
     def test_handed_only_a_goals_document_every_reference_is_a_gap_and_each_says_what_closes_it(self):
         code, data, *_ = k.run([k.INPUTS / "goals" / "GOALS_20261212T090000Z.md"])
         self.assertEqual(code, 0)
-        self.assertEqual([t for t in k.gap_texts(data) if t.startswith("no catalogue")], ["no catalogue of harden was handed in", "no catalogue of hunt was handed in"])
+        self.assertEqual([t for t in k.gap_texts(data) if t.startswith("no catalogue")], ["no catalogue of clear was handed in", "no catalogue of harden was handed in", "no catalogue of hunt was handed in"])
         self.assertTrue(all(g["closes"] for g in data["gaps"]))
 
     def test_a_goals_document_that_is_not_there_is_a_gap_for_the_hub(self):
@@ -447,7 +450,7 @@ class Gaps(Base):
     def test_the_complete_case_has_no_matching_gap(self):
         i = k.INPUTS
         code, data, *_ = k.run([i / "goals" / "GOALS_20261212T090000Z.md", i / "strat2task" / "S2T_20261210T090000Z.md", i / "catalogues" / "hunt.json",
-                                i / "catalogues" / "harden.json", i / "limits.toml", "--case", "C-EXAMPLE", "--made-at", k.T1])
+                                i / "catalogues" / "clear.json", i / "catalogues" / "harden.json", i / "limits.toml", "--case", "C-EXAMPLE", "--made-at", k.T1])
         self.assertEqual(code, 0)
         self.assertEqual(data["gaps"], [])
         self.assertTrue(all(s.get("recommended") or any(r["label"] == "Deferred by" for r in s["shown"]) for s in k.steps(data)))
