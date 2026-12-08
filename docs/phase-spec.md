@@ -1,7 +1,7 @@
 # Phase spec: what `phase` does in this module
 
 Date: 2026-12-08. It applies part 17 of the family contract (the phase-document contract, held in the HUB repository as
-`docs/contract-17.md`, revision 3) to this module. Schema first: the "complete input" is the automated case; anything
+`docs/contract-17.md`, revision 4) to this module. Schema first: the "complete input" is the automated case; anything
 less is an honest best effort that states its assumptions and gaps. The module prepares; a person or an agent acts and
 decides.
 
@@ -40,14 +40,15 @@ Exact matching, no guessing.
 
 1. A goal carries `concerns`: each a `<token>:<id>` reference or a subject word.
 2. For each reference, the item with that ID in that library's catalogue snapshot is a candidate. One candidate, one
-   `step`: "do `<token>:<id>` toward this goal". The step names the item's title from the catalogue, the module that
-   carries it out, and the role where the Strat2Task document gives one.
+   `step`: `<title> (<token>:<id>)`, the title from the catalogue. The step names the module that carries it out, and the
+   role of the task under the goal's effect whose own `concerns` hold the reference (`no task names it` where only the effect does; no role, and one
+   gap, where the Strat2Task document was not handed in).
 3. A reference whose library has no snapshot among the inputs is a gap: `no catalogue of <token> was handed in`.
 4. A reference the snapshot does not hold is a gap: `<token>:<id> is not in the <token> catalogue`.
 5. A subject word matches nothing by itself. It is carried on the step for a person, and where a goal has only words
    the gap is `goal <id> names nothing a catalogue holds`.
 6. A goal with no `concerns` at all: `goal <id> does not say what it concerns`.
-7. A step that records a measure is added for each goal that carries one: "record <indicator>". EVAL scores it.
+7. A step that records a measure is added for each goal that carries one: `Record <indicator>`. EVAL scores it.
 
 A `concerns` entry of the form `path:<type>` names a kind of data the goal needs. It makes no step of its own. It is
 what PLANS asks PATH about.
@@ -79,8 +80,9 @@ three steps per goal at a time" defers the rest, and each deferred step says whi
 ## Where we are
 
 Outcomes and ledger rows handed in are laid beside the step they concern (`beside`). They never edit a step.
-A step whose latest record says `done` is listed under "Already done by record" and is not ranked again. The plan is
-for what remains. A step with no record is planned. `partly` and `done-differently` are planned, with what was
+A step whose latest record says `done` is listed under the lane "Already done by record" and is not ranked again, so
+the cap it held is free for a deferred step (that step changes, its cause is the outcome). The step's own item is not
+edited, recommendation included: the lane wins. The plan is for what remains. A step with no record is planned. `partly` and `done-differently` are planned, with what was
 recorded beside them.
 
 ## Three modes
@@ -88,7 +90,7 @@ recorded beside them.
 | Mode | When | What it does |
 |---|---|---|
 | Revise | its own earlier document is handed in | carries every step forward unchanged unless an input changes it; plans what remains; `changes` is exactly the difference |
-| Incorporate | another plan document is handed in with `--incorporate` | takes in that plan's current steps that still serve a goal of the GOALS document; each says which plan it came from; the rest are listed as not taken in, with why |
+| Incorporate | another plan document is handed in with `--incorporate` | takes in that plan's current steps that still serve a goal of the GOALS document; each says which plan it came from; every current item that nothing rests on is listed in `not_taken_in`, with why. The plan may be newer or older than the one revised |
 | Supersede | an earlier plan is handed in with `--supersede` | starts fresh from the goals; names the plan it replaces; lists EVERY current step of the old plan it does not carry, each with why |
 
 In all three, something new or unanticipated arrives as an input and is named as the cause of what it changes.
@@ -98,7 +100,7 @@ A plan revises one earlier plan or supersedes one, never both. It may incorporat
 
 | Kind | ID | What it is |
 |---|---|---|
-| `step` | `STEP-` + four digits, kept across cycles | one thing to do toward a goal. Same step while it serves the same goal by the same library item. Fields: `under` (the goal), `concerns` (the library item, and the goal's subject words), `shown` rows `Goal`, `Module`, `Role`, `Order`, `Deferred by`; `beside` rows `Outcome`, `Scored`, `Route` |
+| `step` | `STEP-` + four digits, kept across cycles | one thing to do toward a goal. Same step while it serves the same goal by the same library item. Fields: `group` (the goal's heading), `concerns` (the library item, and the goal's subject words), `shown` rows `Module`, `Role`, `Order`, `Deferred by`; `beside` rows `Outcome`, `Scored`, `Route`, `Decision`; `lane` |
 | `collection` | `COL-` + four digits | a question to answer from a source: for a goal that names data PATH can reach |
 | `limit` | `LIM-` + four digits | a limit or consideration in force |
 
@@ -117,3 +119,10 @@ A plan revises one earlier plan or supersedes one, never both. It may incorporat
 
 PLANS's record commands (add, template, approve, reject, list, get, gaps, check, plan) stay. A folder built with them
 is a valid input: its items are limits, criteria and steps a person wrote by hand, shown as such.
+
+## Revision 4
+
+- **Who does a step**, **headings and words**, **lane**, **a rejected step**, **answers**, **limits from the owner's text** and **hand-written work**
+  are as `docs/phase-document.md` says; this file says what the module is for, that one says what it hands back.
+- A limit the owner wrote in plain text is shown and never applied: only a `plans-limits/1` record changes the cap, the order, the waits or the ranking.
+- A step a person rejected is not made again when its goal is derived again; the owner is asked to decide again.
