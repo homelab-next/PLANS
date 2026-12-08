@@ -15,7 +15,8 @@ dependencies = []
 plans = "planslib.cli:main"
 
 [tool.setuptools]
-packages = ["planslib"]
+packages = ["planslib", "planslib.spine"]
 
 [tool.setuptools.package-data]
 planslib = ["data/**/*"]
+"planslib.spine" = ["data/*"]
