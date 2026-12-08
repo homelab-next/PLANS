@@ -72,12 +72,39 @@ hash and counts for nothing against a plan that changed.
 
 ## PLANS as a phase
 
-`plans phase [INPUT...]` hands back ONE Markdown document (family contract part 17, revision 3): the course of action for the goals handed in.
-See `docs/phase-spec.md` (what it does) and `docs/phase-document.md` (what a reader of the plan can rely on).
+`plans phase [INPUT...]` hands back ONE Markdown document (family contract part 17, revision 3, held in `docs/contract-17.md`): a
+course of action for the goals handed in. PLANS is third in the main loop, after Strat2Task and GOALS; the hub (or an agent, or a person)
+hands it the goals and the catalogue snapshots of the other libraries, and the plan says which library item to carry out toward each goal
+and which module to hand each step to next (HUNT, CLEAR, HARDEN, ASSESS, DETECT, DISSECT, ASQ, PUBLISH; EVAL for a measure to record).
+It matches by EXACT comparison of a goal's `concerns` with the snapshots; what it cannot ground it lists as a gap with what would close it,
+and it still plans the rest. A person or an agent acts and decides; the document only prepares. `docs/phase-spec.md` is the specification,
+`docs/phase-document.md` says what a reader of a plan can rely on, `docs/notes.md` ("Phase: points settled while building") says where the
+contract or the spec had to be settled.
+
+**PLANS runs nothing**, except that, only when the hub names the command (`--ask path=COMMAND`, or `plans/ask.toml` of the private
+overlay), it runs PATH's read-only planner (`routes --start TYPE ... --goal TYPE`, plain type tokens only, no shell, a time and a size limit)
+once for each question PATH is asked. That one call is `planslib/ask.py`; no other module starts a process, and the MCP tool `plans_phase`
+never does. The command comes from the hub's argument or the overlay and never from an input document.
+
+Three modes, all of them in the document's own words: **revise** (its own earlier document is among the inputs: every step is carried
+forward unchanged unless an input changes it, and `changes` is exactly the difference), **incorporate** (`--incorporate FILE`: another
+plan's steps that still serve a goal of the GOALS document are taken in, each resting on the plan it came from and showing `From`; the rest
+are listed with why) and **supersede** (`--supersede`: start fresh from the goals, name the plan it replaces, list EVERY current step of it
+that is not carried, with why). A plan revises one earlier plan or supersedes one, never both (exit 2).
 
 ```sh
-plans phase --json   # handed nothing, it says what it needs
+plans phase planslib/data/phase-examples/inputs/goals/GOALS_20261212T090000Z.md   # handed only the goals: every reference is a gap, exit 0
+plans phase planslib/data/phase-examples/inputs/goals/GOALS_20261212T090000Z.md planslib/data/phase-examples/inputs/catalogues/hunt.json planslib/data/phase-examples/inputs/catalogues/harden.json planslib/data/phase-examples/inputs/limits.toml --case C-EXAMPLE --made-at 2026-12-14T09:00:00Z --json
+plans phase planslib/data/phase-examples/inputs/derived/GOALS_20261212T120000Z.md planslib/data/phase-examples/inputs/path/answer-account.json planslib/data/phase-examples/inputs/catalogues/hunt.json --have address --json
+plans phase planslib/data/phase-examples/documents/complete/PLANS_20261214T090000Z.md planslib/data/phase-examples/inputs/goals/GOALS_20261218T090000Z.md planslib/data/phase-examples/inputs/catalogues/hunt.json --supersede --made-at 2026-12-21T09:00:00Z --json
+plans phase --out /nonexistent-folder   # exit 2: --out needs --made-at
+plans outcome new --library plans --item STEP-0001   # the blank outcome form to fill
 ```
+
+The inputs are a GOALS document, catalogue snapshots (`--catalogue FILE`, or as inputs), `plans-limits/1` records (what is on hand, a cap of
+steps per goal, exclusions, waits, an order, the ranking of a goal), `plans-criteria/1` (used with `--criteria ID`), outcomes and an EVAL
+ledger (laid `beside` a step: they never edit it), a LEARN document (a lesson addressed to `plans` is a proposed step that waits for a
+person), decisions, a Strat2Task document (the role of a task) and PATH's answers. The record commands below stay as they were.
 
 ## The records
 

@@ -24,6 +24,7 @@ every test makes its folders through the one helper, `tests.support.tmp`, which 
 | `test_scenarios` | the nine scenarios of `planslib/data/scenarios/`, each judged by the checker and broken at least ten ways |
 | `test_fuzz`, `randomplans.py` | the seeded fuzz |
 | `test_bounds` | the caps (100 files, 50 links, 1000 characters, 20 gap notes, 20,000 snapshot items, the MCP text) in time and size, with 3 times slack |
+| `test_spine`, `test_ask`, `test_phase_spec`, `test_phase_path`, `test_phase_cli`, `test_phase_hub`, `test_phase_fuzz`, `phasekit.py`, `make_phase_examples.py` | the phase verb: the vendored spine held equal to HUB's, the one module that starts a process (PATH's planner: plain type tokens, no shell, limits, an AST test that nothing else imports `subprocess`), the spec section by section, PATH answered and asked, the command and the read-only MCP tool, the shipped examples made again and compared byte for byte, HUB's independent checker (alone, with the inputs, with the registry) and conformance kit where HUB is beside, and a seeded fuzz (`PLANS_FUZZ`, `PLANS_FUZZ_START`) |
 | `test_docs` | every README command runs and says the exit it says; the README's first screen says what the library is and is not; no private data anywhere in the repository |
 
 ## The fuzz

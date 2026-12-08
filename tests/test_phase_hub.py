@@ -102,6 +102,28 @@ class Examples(unittest.TestCase):
                     self.assertIsNone(re.search(pattern, text), f"{p.name}: {pattern}")
 
 
+class Excerpt(unittest.TestCase):
+    def test_the_excerpt_in_docs_phase_document_is_held_to_the_shipped_documents(self):
+        text = (REPO / "docs" / "phase-document.md").read_text(encoding="utf-8")
+        lines = re.search(r"```json\n(.*?)```", text, re.S).group(1).strip().splitlines()
+        self.assertEqual(len(lines), 2)
+        for line, doc in zip(lines, ("complete", "cycle-2")):
+            shown = json.loads(line)
+            data = phasedoc.parse(next((ROOT / "documents" / doc).glob("*.md")).read_text(encoding="utf-8"))[0]
+            real = {i["id"]: i for i in data["items"]}[shown["id"]]
+            for key, value in shown.items():
+                if key == "beside":
+                    self.assertEqual([{**b, "input": b["input"][:8] + "..."} for b in real["beside"]], value)
+                else:
+                    self.assertEqual(real[key], value, key)
+            self.assertEqual(set(real) - set(shown), {"rests_on", "sha256", "carried"})
+
+    def test_every_kind_the_document_describes_is_one_describe_lists(self):
+        text = (REPO / "docs" / "phase-document.md").read_text(encoding="utf-8")
+        for kind, shape in describe.PHASE["id_shape"].items():
+            self.assertIn(f"`{kind}`", text)
+
+
 class Kit(unittest.TestCase):
     def test_the_conformance_kit_passes_against_plans_phase(self):
         if k.hub_lint() is None:
