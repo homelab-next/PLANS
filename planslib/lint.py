@@ -4,9 +4,9 @@ Written from the design (docs/design.md, its invariants N01 to N48, the family r
 the standard library only and shares no code with the library it checks: the canonical JSON, the hashes, the one-line reading of
 text, the IDs, the derived states and the whole ranking are stated again here.
 
-    check_folder(path, catalogues=(), as_of=None) -> (problems, notes)
+    check_folder(path, catalogues=(), as_of=None, view=None) -> (problems, notes)   (view: the folder as a dict of place -> text)
     derive_states(path, as_of=None)               -> {item id: {"state", "overdue", "approved-stated"}}
-    derive_plan(path, criteria=None, as_of=None, catalogues=()) -> the plan re-derived from the records alone
+    derive_plan(path, criteria=None, as_of=None, catalogues=(), version=None) -> the plan re-derived from the records alone
     check_answer(document, path, as_of=None, catalogues=()) -> problems
     check_plan(document, path, criteria=None, as_of=None, catalogues=()) -> problems
     python3 -m planslib.lint --data DIR [--catalogue FILE]... [--as-of D] [--json]
