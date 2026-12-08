@@ -13,7 +13,7 @@ from .model import (DEFAULT_CRITERIA, GAP, ITEM_KINDS, KIND_ORDER, KINDS, LIST_C
 
 QUERY_CAP = 200
 QUERY_WORDS = 10
-STATED_WORDS = ("approved-stated", "rejected-stated")
+STATED_WORDS = ("approved-stated",)
 
 
 class Item:
@@ -192,7 +192,7 @@ def get(library, ident, section=None, snaps=None):
         if item.state == "superseded":
             extra.append(f"superseded: {', '.join(derived.replaced_by[ident])} replaces this record; a decision or an outcome "
                          "on it counts for nothing")
-        if derived.outcome_notes(ident) or any(r["kind"] == "outcome" for r in related):
+        if derived.blocked_reason(ident) or any(r["kind"] == "outcome" for r in related):
             extra.append(NOTES["stated_outcome"])
         if any(r["kind"] == "outcome" and r["word"] == "stale" for r in related):
             stale = True

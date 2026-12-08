@@ -50,9 +50,11 @@ def tmp(case):
 # ---- two small catalogue snapshots ------------------------------------------------------------------------------------
 
 def snapshot(library, ids):
-    return {"schema": "library-catalogue/1", "library": library, "version": "0.1.0", "content_sha256": sha("snapshot " + library),
-            "vocab": {}, "items": [{"id": i, "kind": "entry", "title": "Invented " + i, "sections": [], "status": None,
-                                    "sha256": sha("entry " + i)} for i in ids]}
+    doc = {"schema": "library-catalogue/1", "library": library, "version": "0.1.0",
+           "vocab": {}, "items": [{"id": i, "kind": "entry", "title": "Invented " + i, "sections": [], "status": None,
+                                   "sha256": sha("entry " + i)} for i in ids]}
+    doc["content_sha256"] = sha(doc)          # the family rule: the hash of every other key
+    return doc
 
 
 def snapshots():
@@ -117,10 +119,13 @@ def item(n, *, kind="work", title="", links=(), aligns=(), owner="planning role"
                 defaults.append(row)
             continue
         hit = [i for i in snap["items"] if i["id"] == ref.split(":", 1)[1]]
-        rows.append({"reference": ref, "checked": bool(hit), "sha256": hit[0]["sha256"] if hit else None,
-                     "catalogue": snap["content_sha256"]})
+        held = {"library": snap["library"], "version": snap["version"], "content_sha256": snap["content_sha256"]}
+        row = {"ref": ref, "checked": bool(hit), "catalogue": held if hit else None,
+               "item_sha256": hit[0]["sha256"] if hit else None, "reason": None}
         if not hit:
-            gaps.append(f"names no item of the {token} catalogue")
+            row["reason"] = f"names no item of the {token} catalogue"
+            gaps.append(row["reason"])
+        rows.append(row)
     rec.update({"defaults": defaults, "gap_notes": gaps, "reference_checks": rows})
     return seal(rec, ITEM_KEYS)
 

@@ -6,8 +6,18 @@ A hand-edited record cannot raise a state: only the stored records of the four k
 or `replaces`) is noted, never a crash.
 """
 
+import re
+
 from . import text
 from .model import DECISION_WORDS, FLAGS, GAP, NOTES, RECORD_KINDS
+
+
+OBJECTIVE = re.compile(r"goals:(OBJ-[0-9]{4,})")
+
+
+def objectives(fields):
+    """The objectives an item aligns to, each once: `goals:OBJ-NNNN` entries only (an authority or any other entry is not one)."""
+    return list(dict.fromkeys(m.group(1) for entry in fields["aligns"] for m in [OBJECTIVE.fullmatch(entry)] if m))
 
 
 def _number(ident):
@@ -67,7 +77,7 @@ class Derived:
         self.replaced_by = {}      # superseded record ID -> [the IDs that replace it]
         self.standing = {}         # outcome, decision or criteria ID -> its standing (model.STANDINGS)
         self.winner = {}           # item ID -> the decision that counts
-        self.done = {}             # item ID -> the outcome that counts (done or dropped)
+        self.done = {}             # item ID -> the outcome that counts (the latest one that is not stale)
         self.state = {}            # item ID -> its state
         self.waiting = {}          # item ID -> the IDs it waits for that are not done-stated
         self.in_cycle = set()
@@ -107,44 +117,46 @@ class Derived:
             out.append("overdue")
         best = self.winner.get(record.id)
         if best is not None and state != "superseded":
-            out.append("approved-stated" if best.fields["decision"] == "approve" else "rejected-stated")
+            if best.fields["decision"] == "approve":
+                out.append("approved-stated")
         return [flag for flag in FLAGS if flag in out]
 
-    def outcome_notes(self, ident):
-        """The lines that say a stated `blocked` outcome (a note, never a state) or an outcome that does not count is on an item."""
-        out = []
-        for oid in self._outcomes.get(ident, []):
-            record = self.store.records["outcome"][oid]
-            if self.standing[oid] == "note":
-                out.append(f"{oid} says blocked (stated: a claim written in a file)")
-        return out
+    def blocked_reason(self, ident):
+        """The line that says the outcome that counts blocks the item (a `blocked` outcome, or a word not in the list read as
+        `blocked`), or None."""
+        best = self.done.get(ident)
+        if best is not None and best.fields["outcome"] not in ("done", "dropped") and self.state.get(ident) == "blocked":
+            return f"{best.id} says blocked (stated: a claim written in a file)"
+        return None
 
-    def gaps(self, record):
-        """The gaps of a record that the records present show, each in the design's exact wording; none for a superseded one."""
+    def gaps(self, record, middle=()):
+        """The gaps of a record that the records present show, each in the design's exact wording; none for a superseded one.
+        The order is the design's (4): what the fields lack, then `middle` (the notes stored on the record, which the caller
+        owns), then a `waits_for` that is not stored and the overdue line."""
         if record.id in self.superseded:
             return []
         f, store, out = record.fields, self.store, []
         if record.kind == "item":
+            if not objectives(f):
+                out.append(GAP["no_aligns"])
             if not f["owner"]:
                 out.append(GAP["no_owner"])
             if not f["due"]:
                 out.append(GAP["no_due"])
-            if not f["aligns"]:
-                out.append(GAP["no_aligns"])
             if f["kind"] == "collection":
                 for key, wording in (("question", "no_question"), ("source", "no_source"), ("collector", "no_collector"),
                                      ("collect_by", "no_collect_by")):
                     if not f[key]:
                         out.append(GAP[wording])
+            out += [m for m in middle if m not in out]
             for ident in f["waits_for"]:
                 if ident not in store.records["item"]:
                     out.append(GAP["waits_missing"].format(x=ident))
-                elif ident in self.superseded:
-                    out.append(GAP["waits_superseded"].format(x=ident, y=", ".join(self.replaced_by[ident])))
             if "overdue" in self.flags(record):
                 out.append(GAP["overdue"].format(a=record.id, d=f["due"], e=self.as_of))
-        elif record.kind == "outcome":
-            if f["item"] is not None and f["item"] not in store.records["item"]:
+        else:
+            out += middle
+            if record.kind == "outcome" and f["item"] is not None and f["item"] not in store.records["item"]:
                 out.append(GAP["dangling"].format(what="outcome", kind="item", x=f["item"]))
         return out
 
@@ -170,7 +182,7 @@ def derive(store, as_of=None):
             d.notes.append(f"replaces cycle: {', '.join(group)}")
     for record in store.ordered("criteria"):
         d.standing[record.id] = "superseded" if record.id in d.superseded else "current"
-    # outcomes: bound to the item's current hash; the latest done or dropped that counts wins
+    # outcomes: bound to the item's current hash; the latest one that counts wins, whatever its word
     valid = {}
     for record in store.ordered("outcome"):
         f = record.fields
@@ -183,8 +195,6 @@ def derive(store, as_of=None):
             d.standing[record.id] = "superseded"
         elif f["item_sha256"] != target.sha256:
             d.standing[record.id] = "stale"
-        elif f["outcome"] == "blocked":
-            d.standing[record.id] = "note"
         else:
             d.standing[record.id] = "outweighed"
             valid.setdefault(target.id, []).append(record)
@@ -227,7 +237,7 @@ def derive(store, as_of=None):
         outcome = d.done.get(record.id)
         if record.id in d.superseded:
             d.state[record.id] = "superseded"
-        elif outcome is not None:
+        elif outcome is not None and outcome.fields["outcome"] in ("done", "dropped"):
             d.state[record.id] = "done-stated" if outcome.fields["outcome"] == "done" else "dropped-stated"
         else:
             d.state[record.id] = None
@@ -241,5 +251,6 @@ def derive(store, as_of=None):
             continue
         waits = [w for w in record.fields["waits_for"] if d.state.get(w) != "done-stated"]
         d.waiting[record.id] = waits
-        d.state[record.id] = "blocked" if waits else "planned"
+        outcome = d.done.get(record.id)
+        d.state[record.id] = "blocked" if waits or outcome is not None else "planned"
     return d

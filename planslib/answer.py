@@ -68,15 +68,13 @@ def title(record, shown):
     return f"{f['decision'] or 'an unknown decision'} of {named}"
 
 
-def gap_lines(record, derived, shown):
-    """(the gaps of a record, its defaults): the gaps the records present show, then the notes stored on it (screened), each
-    once; the defaults rows stored on it, which are not gaps."""
-    out = list(derived.gaps(record))
+def gap_lines(record, derived, shown, middle=()):
+    """(the gaps of a record, its defaults): the gaps the fields show, the notes stored on it (screened), `middle` (the plan's
+    defaulted inputs), then the gaps the other records show, each once; the defaults rows stored on it, which are not gaps."""
     if record.id in derived.superseded:
         return [], []
-    for item in shown.lines(record.fields.get("gap_notes", []), f"gap_notes of {record.id}"):
-        if item not in out:
-            out.append(item)
+    stored = list(dict.fromkeys(shown.lines(record.fields.get("gap_notes", []), f"gap_notes of {record.id}")))
+    out = list(dict.fromkeys(derived.gaps(record, stored + [m for m in middle if m not in stored])))
     defaults = list(dict.fromkeys(shown.lines(record.fields.get("defaults", []), f"defaults of {record.id}")))
     return out, defaults
 
@@ -121,7 +119,8 @@ def sections(record, derived, shown):
             say("summary", "waits_for", ", ".join(f["waits_for"]))
         if f["by_model"]:
             say("summary", "ranking_inputs", "suggested by a model: the defaults are used until a person writes a new item")
-        for said in derived.outcome_notes(ident):
+        said = derived.blocked_reason(ident)
+        if said:
             say("summary", "note", said)
         got = rank.read_inputs(f, DEFAULT_CRITERIA)
         for name in ("impact", "urgency", "effort"):

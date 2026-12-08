@@ -27,7 +27,8 @@ class Ranked(unittest.TestCase):
         self.assertEqual([(r["id"], r["score"]) for r in rows], [("PLN-0001", 20), ("PLN-0003", 15), ("PLN-0002", 12), ("PLN-0004", 12)])
         self.assertEqual(rows[0]["arithmetic"], "3×4 + 2×5 − 1×2 = 20")
         self.assertEqual(rows[2]["arithmetic"], "3×3 + 2×3 − 1×3 = 12")
-        self.assertEqual(rows[2]["defaulted"], ["impact", "effort"])
+        self.assertIn("PLN-0002: impact: 3 (default from criteria)", found["data"]["gaps"])
+        self.assertIn("PLN-0002: effort: 3 (default from criteria)", found["data"]["gaps"])
         self.assertEqual(found["data"]["criteria_id"], "default")
         self.assertEqual(found["data"]["criteria_weights"], {"w_impact": 3, "w_urgency": 2, "w_effort": 1})
 
@@ -38,7 +39,7 @@ class Ranked(unittest.TestCase):
         code, found = plan(root)
         rows = found["data"]["ranked_items"]
         self.assertEqual([(r["id"], r["state"]) for r in rows], [("PLN-0001", "planned"), ("PLN-0002", "blocked")])
-        self.assertEqual(rows[1]["waiting_on"], ["PLN-0001"])
+        self.assertEqual(rows[1]["waits_for"], ["PLN-0001"])
         self.assertEqual([s["id"] for s in found["data"]["next_steps"]], ["PLN-0001"])
 
     def test_suggested_inputs_are_ranked_with_the_defaults_and_shown_as_suggested(self):
@@ -47,11 +48,11 @@ class Ranked(unittest.TestCase):
         code, found = plan(root)
         row = found["data"]["ranked_items"][0]
         self.assertEqual((row["score"], row["label"], row["by_model"]), (12, "suggested", True))
-        self.assertEqual(row["suggested_inputs"], {"impact": 5, "urgency": 5, "effort": 1})
+        self.assertEqual(row["arithmetic"], "3×3 + 2×3 − 1×3 = 12")        # ranked with the defaults, never its own inputs
         self.assertIn("PLN-0001: impact: 3 (default from criteria)", found["data"]["gaps"])
         self.assertTrue(any(n.startswith("suggested:") for n in found["notes"]))
 
-    def test_superseded_and_dropped_items_leave_the_plan_and_a_done_item_is_last(self):
+    def test_superseded_dropped_and_done_items_are_not_ranked(self):
         root = tmp(self)
         put(root, item(1))
         put(root, item(2, replaces="PLN-0001"))
@@ -60,7 +61,7 @@ class Ranked(unittest.TestCase):
         put(root, outcome(1, item="PLN-0003", item_sha256=sha("item", item(3)), outcome="dropped"))
         put(root, outcome(2, item="PLN-0004", item_sha256=sha("item", item(4, impact=5)), outcome="done"))
         code, found = plan(root)
-        self.assertEqual([(r["id"], r["state"]) for r in found["data"]["ranked_items"]], [("PLN-0002", "planned"), ("PLN-0004", "done-stated")])
+        self.assertEqual([(r["id"], r["state"]) for r in found["data"]["ranked_items"]], [("PLN-0002", "planned")])
 
     def test_criteria_can_be_chosen_and_an_unknown_one_is_exit_2(self):
         root = tmp(self)
@@ -112,8 +113,8 @@ class Sections(unittest.TestCase):
         self.assertEqual(code, 0)       # a gap never gives exit 3
         self.assertEqual([(r["id"], r["question"], r["source"], r["collector"], r["collect_by"]) for r in data["collection_plan"]],
                          [("PLN-0001", "asq:ASQ-0001", "path:logs", "Steward", "2026-03-01"), ("PLN-0002", "asq:ASQ-0002", None, None, None)])
-        self.assertEqual(data["alignment_map"], [{"objective": "OBJ-0001", "items": ["PLN-0001"]}, {"objective": "OBJ-0002", "items": ["PLN-0003"]},
-                                                 {"objective": "OBJ-0003", "items": []}])
+        self.assertEqual(data["alignment_map"], [{"objective": "OBJ-0001", "items": ["PLN-0001"]}, {"objective": "OBJ-0002", "items": ["PLN-0003"]}])
+        # an objective no live item aligns to is a gap, not a row of the map
         self.assertEqual([s["id"] for s in data["next_steps"]], ["PLN-0003", "PLN-0001", "PLN-0002"])
         for gap in ("objective OBJ-0003 has no planned work", "question ASQ-0003 has no collection item",
                     "PLN-0002: item aligns to no objective", "PLN-0002: collection item has no source",
@@ -144,7 +145,7 @@ class Gaps(unittest.TestCase):
         code, found, _ = inproc(["gaps", "--data", root, "--catalogue", goals])
         self.assertEqual(code, 0)
         rows = {r["id"]: r for r in found["data"]["items"]}
-        self.assertEqual(rows["PLN-0001"]["gaps"][:3], ["item has no owner", "item has no due date", "item aligns to no objective"])
+        self.assertEqual(rows["PLN-0001"]["gaps"][:3], ["item aligns to no objective", "item has no owner", "item has no due date"])
         self.assertEqual(rows["OBJ-0007"]["gaps"], ["objective OBJ-0007 has no planned work"])
 
 

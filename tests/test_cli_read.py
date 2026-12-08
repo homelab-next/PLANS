@@ -28,15 +28,15 @@ class Read(unittest.TestCase):
             code, found, _ = inproc(["get", ident])
             self.assertEqual((code, found["ok"]), (0, True), ident)
 
-    def test_a_blocked_outcome_is_a_note_on_the_item_not_a_state(self):
+    def test_a_blocked_outcome_makes_the_item_blocked_and_says_so(self):
         _, found, _ = inproc(["get", "PLN-0002"])
-        self.assertEqual(found["data"]["state"], "planned")
+        self.assertEqual(found["data"]["state"], "blocked")
         self.assertIn("OUT-0003 says blocked (stated: a claim written in a file)", found["data"]["text"])
         self.assertIn("stated: this outcome is a claim written in a file, not an authenticated record", found["notes"])
 
     def test_list_filters(self):
         _, found, _ = inproc(["list", "--state", "blocked"])
-        self.assertEqual([r["id"] for r in found["data"]["items"]], ["PLN-0004", "PLN-0005", "PLN-0013"])
+        self.assertEqual([r["id"] for r in found["data"]["items"]], ["PLN-0002", "PLN-0004", "PLN-0005", "PLN-0013"])
         _, found, _ = inproc(["list", "--kind", "collection"])
         self.assertEqual([r["id"] for r in found["data"]["items"]], ["PLN-0006", "PLN-0007"])
         _, found, _ = inproc(["list", "--kind", "outcome", "--limit", "2"])

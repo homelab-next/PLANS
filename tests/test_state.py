@@ -84,7 +84,7 @@ class States(unittest.TestCase):
         _, d = derive(root)
         self.assertEqual((d.state["PLN-0001"], d.standing["OUT-0001"]), ("planned", "stale"))
 
-    def test_the_latest_done_or_dropped_wins_and_blocked_is_only_a_note(self):
+    def test_the_latest_outcome_that_counts_wins_a_blocked_one_too(self):
         root = tmp(self)
         put(root, item(1))
         h = sha("item", item(1))
@@ -92,16 +92,21 @@ class States(unittest.TestCase):
         put(root, outcome(2, item_sha256=h, outcome="dropped", date="2026-02-05"))
         put(root, outcome(3, item_sha256=h, outcome="blocked", date="2026-03-01"))
         _, d = derive(root)
-        self.assertEqual(d.state["PLN-0001"], "dropped-stated")
-        self.assertEqual([d.standing[f"OUT-000{n}"] for n in (1, 2, 3)], ["outweighed", "counts", "note"])
-        self.assertEqual(len(d.outcome_notes("PLN-0001")), 1)
+        self.assertEqual(d.state["PLN-0001"], "blocked")         # ruling of the reconciliation: the winning word is blocked
+        self.assertEqual([d.standing[f"OUT-000{n}"] for n in (1, 2, 3)], ["outweighed", "outweighed", "counts"])
+        self.assertEqual(d.blocked_reason("PLN-0001"), "OUT-0003 says blocked (stated: a claim written in a file)")
+        put(root, outcome(4, item_sha256=h, outcome="dropped", date="2026-03-02"))
+        _, d = derive(root)
+        self.assertEqual((d.state["PLN-0001"], d.blocked_reason("PLN-0001")), ("dropped-stated", None))
 
-    def test_a_blocked_outcome_alone_changes_no_state(self):
+    def test_a_blocked_outcome_makes_the_item_blocked_and_its_dependants_wait(self):
         root = tmp(self)
         put(root, item(1))
+        put(root, item(2, waits_for=["PLN-0001"]))
         put(root, outcome(1, item_sha256=sha("item", item(1)), outcome="blocked"))
         _, d = derive(root)
-        self.assertEqual(d.state["PLN-0001"], "planned")
+        self.assertEqual((d.state["PLN-0001"], d.state["PLN-0002"]), ("blocked", "blocked"))
+        self.assertEqual((d.waiting["PLN-0001"], d.waiting["PLN-0002"]), ([], ["PLN-0001"]))
 
     def test_an_outcome_naming_no_stored_item_is_a_gap_not_an_error(self):
         root = tmp(self)
@@ -143,7 +148,8 @@ class Flags(unittest.TestCase):
         put(root, decision(1, target_sha256=h, decision="approve", date="2026-02-01"))
         put(root, decision(2, target_sha256=h, decision="reject", date="2026-02-01", reason="No."))
         folder, d = derive(root)
-        self.assertEqual(d.flags(folder.get("item", "PLN-0001")), ["rejected-stated"])
+        self.assertEqual(d.flags(folder.get("item", "PLN-0001")), [])      # the higher number is a reject: no flag, no state
+        self.assertEqual((d.standing["DEC-0001"], d.standing["DEC-0002"]), ("outweighed", "counts"))
 
     def test_a_decision_on_a_plan_hash_is_of_a_plan_and_a_decision_on_nothing_is_an_orphan(self):
         root = tmp(self)

@@ -245,13 +245,14 @@ class Ranking(Base):
 
     def test_a_kind_outcome_and_decision_word_unknown_are_notes_read_as_cautious(self):
         self.soft(item(setkey("kind", "chore"))(L.records()), "read as work")
-        self.soft(edit("outcomes", "OUT-0001", setkey("outcome", "finished"), L.OUTCOME_KEYS)(L.records()), "changes no state")
+        self.soft(edit("outcomes", "OUT-0001", setkey("outcome", "finished"), L.OUTCOME_KEYS)(L.records()), "read as blocked")
         self.soft(edit("decisions", "DEC-0001", setkey("decision", "accept"))(L.records()), "changes no state")
 
-    def test_an_unknown_outcome_word_does_not_unblock(self):
+    def test_an_unknown_outcome_word_is_read_as_blocked(self):
+        # ruling of the reconciliation: a winning outcome that is not done or dropped makes the item blocked
         recs = edit("outcomes", "OUT-0001", setkey("outcome", "finished"), L.OUTCOME_KEYS)(L.records())
         states = lint.derive_states(self.folder(recs))
-        self.assertEqual(states["PLN-0007"]["state"], "planned")
+        self.assertEqual(states["PLN-0007"]["state"], "blocked")
         self.assertEqual(states["PLN-0014"]["state"], "blocked")
 
 
@@ -269,8 +270,9 @@ class Wording(Base):
 
 
 class Outcomes(Base):
-    def test_an_outcome_on_an_item_that_is_not_stored_is_hard(self):
-        self.hard(edit("outcomes", "OUT-0001", setkey("item", "PLN-0098"), L.OUTCOME_KEYS)(L.records()), "OUTC")
+    def test_an_outcome_on_an_item_that_is_not_stored_is_a_gap_and_a_note_never_hard(self):
+        # ruling of the reconciliation (family ruling 4): only a decision naming a record that is not stored is hard
+        self.soft(edit("outcomes", "OUT-0001", setkey("item", "PLN-0098"), L.OUTCOME_KEYS)(L.records()), "outcome names missing item")
 
     def test_an_outcome_on_another_version_is_a_stale_note_and_counts_for_nothing(self):
         recs = edit("outcomes", "OUT-0001", setkey("item_sha256", "0" * 64), L.OUTCOME_KEYS)(L.records())
@@ -331,19 +333,23 @@ class Decisions(Base):
         self.assertEqual(lint.derive_states(self.folder(L.records()))["PLN-0001"]["state"], "planned")
 
 
+def row(ref, item_sha256, content_sha256):
+    """A checked `reference_checks` row (design 2.6): the one shape {ref, checked, catalogue, item_sha256, reason}."""
+    return {"ref": ref, "checked": True, "item_sha256": item_sha256, "reason": None,
+            "catalogue": {"library": ref.split(":")[0], "version": "0.1.0", "content_sha256": content_sha256}}
+
+
 class References(Base):
     def test_a_checked_reference_the_snapshot_it_names_does_not_hold_is_hard(self):
-        def claim(r):
-            r["reference_checks"][0]["reference"] = "goals:OBJ-0001"
         recs = L.records()
         recs = L.mutated(recs, "items", "PLN-0001", lambda r: r.update(aligns=["goals:OBJ-0050"], reference_checks=[
-            {"reference": "goals:OBJ-0050", "checked": True, "sha256": "3" * 64, "catalogue": L.SNAPS["goals"]["content_sha256"]}]))
+            row("goals:OBJ-0050", "3" * 64, L.SNAPS["goals"]["content_sha256"])]))
         L.seal(recs["items"]["PLN-0001"], L.ITEM_KEYS)
         self.hard(recs, "REF", self.snaps())
 
     def test_with_another_snapshot_it_is_stale_not_hard(self):
         recs = L.mutated(L.records(), "items", "PLN-0001", lambda r: r.update(aligns=["goals:OBJ-0050"], reference_checks=[
-            {"reference": "goals:OBJ-0050", "checked": True, "sha256": "3" * 64, "catalogue": "4" * 64}]))
+            row("goals:OBJ-0050", "3" * 64, "4" * 64)]))
         L.seal(recs["items"]["PLN-0001"], L.ITEM_KEYS)
         problems, notes = self.lint(recs, self.snaps())
         self.assertEqual(problems, [])
@@ -351,7 +357,7 @@ class References(Base):
 
     def test_a_changed_item_hash_is_stale_or_hard(self):
         def change(r):
-            r["reference_checks"][0]["sha256"] = "5" * 64
+            r["reference_checks"][0]["item_sha256"] = "5" * 64
         recs = item(change, "PLN-0002")(L.records())
         self.hard(recs, "REF", self.snaps())
 
@@ -360,7 +366,7 @@ class References(Base):
         self.soft(recs, "is not recorded as checked", self.snaps())
 
     def test_a_row_for_a_reference_the_record_does_not_hold_is_a_note(self):
-        recs = item(lambda r: r["reference_checks"].append({"reference": "hunt:HNT-0009", "checked": False}), "PLN-0002")(L.records())
+        recs = item(lambda r: r["reference_checks"].append({"ref": "hunt:HNT-0009", "checked": False, "catalogue": None, "item_sha256": None, "reason": None}), "PLN-0002")(L.records())
         self.soft(recs, "does not hold")
 
     def test_an_unreadable_snapshot_is_a_note_and_counts_as_not_supplied(self):
@@ -565,9 +571,8 @@ class Plans(Base):
     def setUp(self):
         super().setUp()
         self.path = self.folder(L.records())
-        want = lint.derive_plan(self.path)
+        want = lint.derive_plan(self.path, version="0.1.0")
         self.doc = {k: copy.deepcopy(want[k]) for k in lint.PLAN_KEYS if k in want}
-        self.doc["version"] = "0.1.0"
 
     def codes(self, doc=None, **kw):
         return {p.split(" ", 1)[0] for p in lint.check_plan(doc or self.doc, self.path, **kw)}
@@ -666,6 +671,7 @@ class Plans(Base):
 
     def test_a_withheld_title_is_a_placeholder_not_a_mismatch(self):
         self.doc["ranked_items"][0]["title"] = "[withheld: instruction]"
+        self.doc["plan_sha256"] = lint.plan_hash(self.doc)       # the title is in the hash
         self.assertEqual(self.codes(), set())
         self.doc["ranked_items"][0]["title"] = "an invented different title"
         self.assertIn("N09", self.codes())
@@ -673,17 +679,15 @@ class Plans(Base):
     def test_the_criteria_and_as_of_used(self):
         self.assertIn("N43", self.codes(criteria="CRT-0002"))
         self.assertIn("N47", self.codes(as_of="2026-02-10"))
-        want = lint.derive_plan(self.path, "CRT-0002", "2026-02-10")
+        want = lint.derive_plan(self.path, "CRT-0002", "2026-02-10", version="0.1.0")
         doc = {k: want[k] for k in lint.PLAN_KEYS if k in want}
-        doc["version"] = "0.1.0"
         self.assertEqual(lint.check_plan(doc, self.path, criteria="CRT-0002", as_of="2026-02-10"), [])
 
     def test_the_catalogue_gaps_are_required_when_snapshots_are_supplied(self):
         cats = self.snaps()
         self.assertIn("N43", self.codes(catalogues=cats))
-        want = lint.derive_plan(self.path, catalogues=cats)
+        want = lint.derive_plan(self.path, catalogues=cats, version="0.1.0")
         doc = {k: want[k] for k in lint.PLAN_KEYS if k in want}
-        doc["version"] = "0.1.0"
         self.assertEqual(lint.check_plan(doc, self.path, catalogues=cats), [])
 
     def test_the_envelope_keys_of_the_plan(self):
@@ -696,12 +700,15 @@ class Plans(Base):
         self.assertTrue(self.codes())
 
     def test_n37_the_plans_own_hash_recomputes_by_the_one_rule(self):
-        body = {k: self.doc[k] for k in lint.PLAN_KEYS if k in self.doc}
-        self.doc["content_hash"] = L.sha(body)
+        body = {k: self.doc[k] for k in lint.PLAN_KEYS if k not in ("plan_sha256", "decisions")}
+        self.assertEqual(self.doc["plan_sha256"], L.sha(body))
         self.assertEqual(lint.check_plan(self.doc, self.path), [])
-        self.assertEqual(lint.plan_hash(self.doc), L.sha(self.doc))
-        self.doc["content_hash"] = "6" * 64
+        self.assertEqual(lint.plan_hash(self.doc), L.sha(body))
+        self.doc["plan_sha256"] = "6" * 64
         self.assertIn("N37", self.codes())
+        self.setUp()
+        self.doc["decisions"] = []              # the decisions are not in the hash, so a decision left out is another break
+        self.assertTrue(self.codes() <= {"N10"})
 
     def test_a_criteria_that_is_not_stored_is_refused(self):
         with self.assertRaises(ValueError):

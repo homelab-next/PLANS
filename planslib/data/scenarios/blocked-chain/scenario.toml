@@ -7,7 +7,7 @@ exit = 0
 [[step]]
 run = ["plan"]
 exit = 0
-says = ["waiting_on"]
+says = ["blocked", "PLN-0001"]
 
 [[step]]
 run = ["add", "outcome", "@out.toml", "--date", "2026-02-02"]
@@ -15,7 +15,7 @@ exit = 0
 says = ["OUT-0001"]
 
 [expect]
-order = ["PLN-0002", "PLN-0003", "PLN-0001"]
+order = ["PLN-0002", "PLN-0003"]
 [expect.states]
 "PLN-0001" = "done-stated"
 "PLN-0002" = "planned"

@@ -3,7 +3,7 @@
     score = w_impact x impact + w_urgency x urgency - w_effort x effort
 
 A missing input is read as the criteria's default. An item whose inputs a model suggested is ranked with the defaults. The
-order is: ready items, then blocked ones, then done ones; inside a group score descending, earlier due (none last), lower
+order is: ready items, then blocked ones; inside a group score descending, earlier due (none last), lower
 number. A pure part: no file, no environment.
 """
 
@@ -48,7 +48,7 @@ def read_inputs(fields, criteria):
     return Inputs(criteria, fields, bool(fields.get("by_model")))
 
 
-GROUPS = {"blocked": 1, "done-stated": 2}
+GROUPS = {"blocked": 1}
 
 
 def _number(ident):

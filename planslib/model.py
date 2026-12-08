@@ -11,9 +11,9 @@ OUTCOME_WORDS = ("done", "dropped", "blocked")
 DECISION_WORDS = ("approve", "reject")
 # the computed states of an item; a flag is shown beside the state and never replaces it
 STATES = ("planned", "blocked", "done-stated", "dropped-stated", "superseded")
-FLAGS = ("overdue", "approved-stated", "rejected-stated")
+FLAGS = ("approved-stated", "overdue")
 # the standing of an outcome, a decision or a criteria record, computed from the records present
-STANDINGS = ("counts", "outweighed", "stale", "superseded", "orphan", "unrecognised", "of-a-plan", "note", "current")
+STANDINGS = ("counts", "outweighed", "stale", "superseded", "orphan", "unrecognised", "of-a-plan", "current")
 TRUST_WORDS = ("skeleton", "drafted", "reviewed", "tested")
 LABELS = ("stated", "draft", "suggested")
 
@@ -77,7 +77,6 @@ GAP = {
     "no_collector": "collection item has no collector",
     "no_collect_by": "collection item has no collect_by date",
     "waits_missing": "waits_for names missing item {x}",
-    "waits_superseded": "waits_for names superseded item {x} (replaced by {y})",
     "overdue": "item {a} is overdue (due {d} before as-of {e})",
     "objective": "objective {x} has no planned work",
     "question": "question {x} has no collection item",

@@ -16,7 +16,7 @@ says = ["approved-stated", "claim written in a file"]
 [[step]]
 run = ["plan"]
 exit = 0
-says = ["approved-stated"]
+says = ["claim written in a file"]
 
 [[step]]
 run = ["approve", "0000000000000000000000000000000000000000000000000000000000000000", "--by", "Reviewer One", "--date", "2026-01-05"]

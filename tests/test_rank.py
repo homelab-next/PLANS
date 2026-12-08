@@ -70,11 +70,10 @@ class Order(unittest.TestCase):
         rows[0]["state"] = "blocked"
         self.assertEqual([r["id"] for r in rank.order(rows)], ["PLN-0002", "PLN-0001"])
 
-    def test_done_items_come_last(self):
+    def test_blocked_items_come_after_the_ready_ones(self):
         rows = self.rows(item("PLN-0001", 5, 5, 1), item("PLN-0002"), item("PLN-0003", 1, 1, 5))
-        rows[0]["state"] = "done-stated"
-        rows[1]["state"] = "blocked"
-        self.assertEqual([r["id"] for r in rank.order(rows)], ["PLN-0003", "PLN-0002", "PLN-0001"])
+        rows[0]["state"] = "blocked"
+        self.assertEqual([r["id"] for r in rank.order(rows)], ["PLN-0002", "PLN-0003", "PLN-0001"])
 
     def test_the_same_items_in_any_order_give_one_list(self):
         import itertools

@@ -54,9 +54,12 @@ CRITERIA_KEYS = ("schema", "id", "w_impact", "w_urgency", "w_effort", "default_i
 OUTCOME_KEYS = ("schema", "id", "item", "item_sha256", "outcome", "by", "date", "evidence", "replaces", "defaults",
                 "gap_notes", "reference_checks", "created", "content_hash")
 DECISION_KEYS = ("schema", "id", "target", "target_sha256", "decision", "by", "date", "reason")
-PLAN_KEYS = ("schema", "library", "version", "as_of", "criteria_id", "criteria_weights", "ranked_items", "collection_plan",
-             "alignment_map", "next_steps", "gaps", "content_hash")
-ROW_KEYS = ("id", "title", "kind", "score", "arithmetic", "state", "flags", "owner", "due", "waits_for", "by_model", "label")
+PLAN_KEYS = ("schema", "library", "version", "as_of", "criteria_id", "criteria_weights", "criteria_defaults", "ranked_items",
+             "collection_plan", "alignment_map", "next_steps", "gaps", "plan_sha256", "decisions")
+PLAN_HASHED = PLAN_KEYS[:-2]       # the keys the plan's hash is over: all but the hash itself and the decisions bound to it
+DECISION_ROW_KEYS = ("id", "decision", "by", "date", "counts", "reason")
+ROW_KEYS = ("id", "title", "kind", "score", "arithmetic", "state", "flags", "owner", "due", "waits_for", "by_model", "label",
+            "blocked_reason")
 COLLECTION_KEYS = ("id", "question", "source", "collector", "collect_by", "state", "flags")
 STEP_KEYS = ("id", "owner", "due", "waits_for", "state")
 
@@ -154,8 +157,9 @@ def _bound_hash(rec, kind):
 
 
 def plan_hash(document):
-    """The hash a decision on a printed plan binds to: every key `plans-plan/1` defines that the document holds."""
-    return sha({k: document[k] for k in PLAN_KEYS if k in document})
+    """The hash a decision on a printed plan binds to: every key `plans-plan/1` defines that the document holds, except
+    `plan_sha256` itself and `decisions` (the decisions bound to a hash cannot be inside it)."""
+    return sha({k: document[k] for k in PLAN_HASHED if k in document})
 
 
 # ---- reading the folder ---------------------------------------------------------------------------------------------------
@@ -188,30 +192,39 @@ def _pairs(pairs):
 class _Folder:
     """The records of a data folder, read as data. `recs[kind]` maps an ID to (file, record) for the first file by name."""
 
-    def __init__(self, path, rep=None):
+    def __init__(self, path, rep=None, view=None):
+        """`view`, when given, is the folder as a mapping of `items/PLN-0001.json` (a place inside it) to the text of that file:
+        nothing is read from the disk then (the write hook asks about a folder as it would be after a write)."""
         self.path = path
         self.rep = rep or _Report()
+        self.view = view
         self.recs = {k[0]: {} for k in KINDS}
         files = {k[0]: [] for k in KINDS}
-        try:
-            if not os.path.isdir(path):
-                raise FolderUnreadable("not a folder")
-            os.listdir(path)
-        except OSError as e:
-            raise FolderUnreadable(e.__class__.__name__)
+        if view is None:
+            try:
+                if not os.path.isdir(path):
+                    raise FolderUnreadable("not a folder")
+                os.listdir(path)
+            except OSError as e:
+                raise FolderUnreadable(e.__class__.__name__)
         found = False
         for kind, sub, prefix, schema in KINDS:
             base = os.path.join(path, sub)
-            if os.path.islink(base) or (os.path.exists(base) and not os.path.isdir(base)):
-                self.rep.hard("FILE", sub, "not a folder of records")
-                continue
-            if not os.path.isdir(base):
-                continue
+            if view is not None:
+                names = sorted(k.split("/", 1)[1] for k in view if k.startswith(sub + "/") and "/" not in k.split("/", 1)[1])
+                if not names:
+                    continue
+            else:
+                if os.path.islink(base) or (os.path.exists(base) and not os.path.isdir(base)):
+                    self.rep.hard("FILE", sub, "not a folder of records")
+                    continue
+                if not os.path.isdir(base):
+                    continue
+                try:
+                    names = sorted(os.listdir(base))
+                except OSError:
+                    raise FolderUnreadable(sub)
             found = True
-            try:
-                names = sorted(os.listdir(base))
-            except OSError:
-                raise FolderUnreadable(sub)
             for name in names:
                 self._file(kind, sub, prefix, schema, base, name, files[kind])
         if not found:
@@ -231,15 +244,21 @@ class _Folder:
         if not re.match(rf"{prefix}-\d{{4,}}\.json\Z", name):
             self.rep.soft(file, "a file that is not a record name of this folder, not read")
             return
-        if os.path.islink(full) or not os.path.isfile(full):
+        if self.view is None and (os.path.islink(full) or not os.path.isfile(full)):
             self.rep.hard("FILE", file, "not a regular file")
             return
         try:
-            if os.path.getsize(full) > FILE_BYTES:
+            if self.view is not None:
+                raw = self.view[file].encode("utf-8", "surrogatepass")
+            else:
+                if os.path.getsize(full) > FILE_BYTES:
+                    self.rep.hard("FILE", file, "larger than 1 MiB")
+                    return
+                with open(full, "rb") as fh:
+                    raw = fh.read()
+            if len(raw) > FILE_BYTES:
                 self.rep.hard("FILE", file, "larger than 1 MiB")
                 return
-            with open(full, "rb") as fh:
-                raw = fh.read()
             text = raw.decode("utf-8")
             if text.startswith("﻿"):
                 text = text[1:]
@@ -337,7 +356,13 @@ class _Model:
             return "done-stated"
         if word == "dropped":
             return "dropped-stated"
-        return "blocked" if (word == "blocked" or self.pending(i)) else "planned"
+        return "blocked" if (word is not None or self.pending(i)) else "planned"
+
+    def blocked_reason(self, i):
+        got = self.outcome.get(i)
+        if got is not None and self.state[i] == "blocked" and got[1].get("outcome") not in ("done", "dropped"):
+            return f"{got[0]} says blocked (stated: a claim written in a file)"
+        return None
 
 
 def derive_states(path, as_of=None):
@@ -397,10 +422,11 @@ def _row_due(rec, field="due"):
     return rec.get(field) if _date(rec.get(field)) else None
 
 
-def derive_plan(path, criteria=None, as_of=None, catalogues=()):
+def derive_plan(path, criteria=None, as_of=None, catalogues=(), version=None):
     """The plan from the records alone: for every live (planned or blocked) item the ranking inputs as used, the score, the
     order (ready first, then blocked), the collection plan, the alignment map, the next steps and every gap, each with the
-    design's exact wording. Returns the `plans-plan/1` keys (no `version`) and, beside them, `inputs`, `ready`, `blocked`.
+    design's exact wording. Returns the `plans-plan/1` keys (`version` only when given: the library's own is not known here, and the
+    plan's hash is over it) and, beside them, `inputs`, `ready`, `blocked`.
     A folder that cannot be read raises FolderUnreadable; a criteria that is not stored or a bad as_of raises ValueError."""
     fold = _Folder(path)
     model = _Model(fold, as_of)
@@ -437,10 +463,11 @@ def derive_plan(path, criteria=None, as_of=None, catalogues=()):
     rows = []
     for i in ranked:
         rec = model.items[i]
-        rows.append({"id": i, "title": _text(rec, "title"), "kind": "collection" if rec.get("kind") == "collection" else "work",
+        rows.append({"id": i, "title": _text(rec, "title") or "(no title)", "kind": "collection" if rec.get("kind") == "collection" else "work",
                      "score": scores[i], "arithmetic": arith[i], "state": model.state[i], "flags": flags(i),
                      "owner": _text(rec, "owner"), "due": _row_due(rec), "waits_for": model.pending(i),
-                     "by_model": rec.get("by_model") is True, "label": label(i)})
+                     "by_model": rec.get("by_model") is True, "label": label(i),
+                     "blocked_reason": model.blocked_reason(i)})
     collection = sorted((i for i in live if model.items[i].get("kind") == "collection"),
                         key=lambda i: (not _date(model.items[i].get("collect_by")),
                                        model.items[i].get("collect_by") if _date(model.items[i].get("collect_by")) else "",
@@ -471,9 +498,10 @@ def derive_plan(path, criteria=None, as_of=None, catalogues=()):
                     mine.append(f"collection item has no {words}")
             if not _date(rec.get("collect_by")):
                 mine.append("collection item has no collect_by date")
+        mine += [g for g in dict.fromkeys(fold_line(n) for n in _strs(rec.get("gap_notes"))) if g not in mine]
         mine += [f"{n}: {inputs[i][n]} (default from criteria)" for n in defaulted[i]]
         mine += [f"waits_for names missing item {w}" for w in _strs(rec.get("waits_for")) if w not in model.items]
-        gaps += [f"{i}: {m}" for m in mine]
+        gaps += [f"{i}: {m}" for m in dict.fromkeys(mine)]
         if model.as_of and model.flags[i]["overdue"]:
             gaps.append(f"item {i} is overdue (due {rec['due']} before as-of {model.as_of})")
     aligned = set(by_objective)
@@ -486,11 +514,17 @@ def derive_plan(path, criteria=None, as_of=None, catalogues=()):
         if snap:
             gaps += [words.format(x) for x in sorted(snap["items"], key=lambda s: (_number(s), s))
                      if re.fullmatch(pattern, x) and x not in have]
-    return {"schema": "plans-plan/1", "library": "plans", "as_of": model.as_of, "criteria_id": cid,
+    plan = {"schema": "plans-plan/1", "library": "plans", "as_of": model.as_of, "criteria_id": cid,
             "criteria_weights": {k: crit[k] for k in ("w_impact", "w_urgency", "w_effort")},
             "criteria_defaults": {k: crit[k] for k in ("default_impact", "default_urgency", "default_effort")},
-            "inputs": inputs, "ranked_items": rows, "ready": ready, "blocked": blocked, "collection_plan": collection_rows,
-            "alignment_map": alignment, "next_steps": steps, "gaps": gaps}
+            "ranked_items": rows, "collection_plan": collection_rows, "alignment_map": alignment, "next_steps": steps,
+            "gaps": gaps}
+    if version is not None:
+        plan["version"] = version
+    plan["plan_sha256"] = plan_hash(plan)
+    plan["decisions"] = _plan_decisions(fold, plan["plan_sha256"])
+    plan.update({"inputs": inputs, "ready": ready, "blocked": blocked})
+    return plan
 
 
 # ---- the checks over records ----------------------------------------------------------------------------------------------
@@ -564,10 +598,18 @@ def _optdate(x):
     return x is None or _isstr(x)
 
 
+def _catalogue_ok(x):
+    return x is None or (isinstance(x, dict) and _isstr(x.get("library")) and _isstr(x.get("version"))
+                         and _hex(x.get("content_sha256")))
+
+
 def _rows_ok(x):
-    return isinstance(x, list) and all(isinstance(r, dict) and _isstr(r.get("reference")) and isinstance(r.get("checked"), bool)
-                                       and (r.get("sha256") is None or _hex(r["sha256"]))
-                                       and (r.get("catalogue") is None or _hex(r["catalogue"])) for r in x)
+    """The one shape of a `reference_checks` row (design 2.6): {ref, checked, catalogue, item_sha256, reason}; a checked row
+    holds the catalogue it was checked against and the item's hash."""
+    return isinstance(x, list) and all(
+        isinstance(r, dict) and _isstr(r.get("ref")) and isinstance(r.get("checked"), bool) and _catalogue_ok(r.get("catalogue"))
+        and (r.get("item_sha256") is None or _hex(r["item_sha256"])) and (r.get("reason") is None or _isstr(r["reason"]))
+        and (not r["checked"] or (r.get("catalogue") is not None and r.get("item_sha256") is not None)) for r in x)
 
 
 def _check_hash(rep, file, rec, kind, code):
@@ -592,8 +634,8 @@ def _caps(rep, file, rec, caps):
 ITEM_GAPS = {"kind not in the known list, kept as work", "title not stated", "item has no owner", "item aligns to no objective",
              "item has no due date", "collection item has no question", "collection item has no source",
              "collection item has no collector", "collection item has no collect_by date"}
-GAP_PATTERNS = (r"(impact|urgency|effort) out of range, treated as missing\Z", r"required field missing: [a-z_]+\Z",
-                r"names no item of the [a-z0-9]+ catalogue\Z", r"names \d+ items of the [a-z0-9]+ catalogue: a person must choose\Z",
+GAP_PATTERNS = (r"(impact|urgency|effort) (out of range|is not an integer), treated as missing\Z", r"required field missing: [a-z_]+\Z",
+                r"names no item of the [a-z0-9]+ catalogue\Z", r"\d+ unknown keys? ignored: ", r"names \d+ items of the [a-z0-9]+ catalogue: a person must choose\Z",
                 r"stale: the item is no longer in the [a-z0-9]+ catalogue\Z", r"w_(impact|urgency|effort) out of range, clamped to \d+\Z")
 DEFAULT_PATTERNS = (r"(impact|urgency|effort): [1-5] \(default from criteria\)\Z", r"references: not checked \(no catalogue for [a-z0-9]+\)\Z",
                     r"w_(impact|urgency|effort): \d+ \(default\)\Z", r"default_(impact|urgency|effort): [1-5] \(default\)\Z")
@@ -618,8 +660,8 @@ def _expected_item_gaps(rec):
             if f in rec and not (_isstr(rec[f]) and rec[f].strip()):
                 out.add(f"collection item has no {words}")
     for row in rec.get("reference_checks") if _rows_ok(rec.get("reference_checks")) else []:
-        if not row["checked"] and _ref(row["reference"]):
-            out.add(f"names no item of the {_ref(row['reference'])[0]} catalogue")
+        if not row["checked"] and _ref(row["ref"]) and _isstr(row.get("reason")) and row["reason"].startswith("names no item"):
+            out.add(f"names no item of the {_ref(row['ref'])[0]} catalogue")
     return out
 
 
@@ -650,6 +692,8 @@ def _note_wording(rep, file, rec, expect_gaps, patterns_g, patterns_d, expect_de
         if name not in seen:
             rep.soft(file, f"expected a defaults row for {name}", "N31")
     for name in seen:
+        if f"{name}: {rec.get(name)} (default)" in defaults:
+            continue                  # a criteria value that is the default, said so (design 2.4)
         if name not in expect_defaults and name in ("impact", "urgency", "effort", "w_impact", "w_urgency", "w_effort",
                                                     "default_impact", "default_urgency", "default_effort"):
             rep.soft(file, f"a defaults row for {name}, which the record states", "N31")
@@ -741,10 +785,30 @@ def _snapshots(catalogues, rep):
                 or not TOKEN.match(doc["library"]) or not isinstance(doc.get("items"), list)):
             rep.soft(label, "a snapshot that is not a library-catalogue/1 document: counted as not supplied")
             continue
-        items = {}
+        try:
+            body = {k: v for k, v in doc.items() if k not in ("content_sha256", "taken")}
+            if not (_isstr(doc.get("version")) and fold_line(doc["version"], 100) == doc["version"] and doc["version"].strip()
+                    and _hex(doc.get("content_sha256")) and sha(body) == doc["content_sha256"]):
+                raise ValueError
+        except (ValueError, TypeError, RecursionError):
+            rep.soft(label, "a snapshot that holds no one-line version or whose content_sha256 is not the hash of its content: "
+                     "counted as not supplied")
+            continue
+        items, twice, skipped = {}, set(), 0
         for it in doc["items"][:SNAPSHOT_ITEMS_CAP]:
-            if isinstance(it, dict) and _isstr(it.get("id")):
-                items[it["id"]] = it.get("sha256")
+            ident = it.get("id") if isinstance(it, dict) else None
+            if not (_isstr(ident) and re.fullmatch(r"[A-Za-z0-9._:@-]{1,100}", ident) and _hex(it.get("sha256"))):
+                skipped += 1
+            elif ident in items:
+                twice.add(ident)
+                skipped += 1
+            else:
+                items[ident] = it["sha256"]
+        for ident in twice:           # an ID two items hold cannot be matched to one of them: neither is used
+            del items[ident]
+            skipped += 1
+        if skipped:
+            rep.soft(label, f"{skipped} items of a snapshot are not usable and were left out")
         if len(doc["items"]) > SNAPSHOT_ITEMS_CAP:
             rep.soft(label, "a snapshot longer than 20,000 items was cut")
         out.setdefault(doc["library"], {"version": doc.get("version"), "content_sha256": doc.get("content_sha256"), "items": items})
@@ -764,22 +828,22 @@ def _reference_rows(rep, file, rec, snaps):
     rows = rec.get("reference_checks") if _rows_ok(rec.get("reference_checks")) else []
     refs = _references(rec)
     for row in rows:
-        if row["reference"] not in refs:
-            rep.soft(file, f"a reference row for `{fold_line(row['reference'])[:30]}`, which the record does not hold", "REF")
+        if row["ref"] not in refs:
+            rep.soft(file, f"a reference row for `{fold_line(row['ref'])[:30]}`, which the record does not hold", "REF")
     for ref in refs:
         token, rid = _ref(ref)
         snap = snaps.get(token)
         if not snap:
             continue
-        mine = [r for r in rows if r["reference"] == ref]
+        mine = [r for r in rows if r["ref"] == ref]
         if not mine:
             rep.soft(file, f"`{ref}` is not recorded as checked, but a {token} snapshot is supplied", "REF")
             continue
         row, hit = mine[0], rid in snap["items"]
-        same = row.get("catalogue") is not None and row.get("catalogue") == snap["content_sha256"]
+        same = row.get("catalogue") is not None and row["catalogue"]["content_sha256"] == snap["content_sha256"]
         if hit and not row["checked"]:
             rep.soft(file, f"`{ref}` is recorded as unmatched, but the supplied {token} snapshot holds it", "REF")
-        elif hit and row.get("sha256") is not None and row["sha256"] != snap["items"][rid]:
+        elif hit and row.get("item_sha256") is not None and row["item_sha256"] != snap["items"][rid]:
             if same:
                 rep.hard("REF", file, f"`{ref}`: the sha256 recorded is not the item's in the snapshot it names")
             else:
@@ -829,19 +893,19 @@ def _check_outcomes(fold, rep, model):
     for oid in fold.ids("outcome"):
         file, rec = fold.recs["outcome"][oid]
         _generic(rep, file, rec, "outcome")
-        _shape(rep, file, rec, {"item": _isstr, "item_sha256": _hex, "outcome": _isstr, "by": _isstr, "date": _isstr,
+        _shape(rep, file, rec, {"item": _isstr, "item_sha256": lambda x: x is None or _hex(x), "outcome": _isstr, "by": _isstr, "date": _isstr,
                                 "evidence": _liststr, "replaces": _optstr, "defaults": _liststr, "gap_notes": _liststr,
                                 "reference_checks": _rows_ok, "created": _isstr, "content_hash": _hex},
-               {"item", "item_sha256", "outcome", "by", "date", "created", "content_hash"})
+               {"item", "outcome", "by", "date", "created", "content_hash"})
         _check_hash(rep, file, rec, "outcome", "N07")
         _dates(rep, file, rec, ("date", "created"))
         target = rec.get("item")
         if target not in model.items:
-            rep.hard("OUTC", file, f"names {fold_line(str(target))[:20]}, which is not a stored item")
+            rep.soft(file, f"outcome names missing item {fold_line(str(target))[:20]}: a gap, the record is kept (family ruling 4)", "OUTC")
         elif rec.get("item_sha256") != model.hash[target]:
             rep.soft(file, "stale: the outcome was written against a different version of the item", "STALE")
         if _isstr(rec.get("outcome")) and rec["outcome"] not in OUTCOME_WORDS:
-            rep.soft(file, "outcome is not done, dropped or blocked: it changes no state", "N31")
+            rep.soft(file, "outcome is not done, dropped or blocked: it is read as blocked", "N31")
         if not (_isstr(rec.get("by")) and rec["by"].strip()):
             rep.soft(file, "`by` is empty: nobody is named", "OUTC")
         for e in _strs(rec.get("evidence")):
@@ -885,13 +949,14 @@ def _check_decisions(fold, rep, model):
             rep.soft(file, "an approval holds a reason (null for approve)", "N12")
 
 
-def check_folder(path, catalogues=(), as_of=None):
+def check_folder(path, catalogues=(), as_of=None, view=None):
     """Check a data folder: returns (problems, notes), each a sorted list of one-line texts. `catalogues` are
     library-catalogue/1 files (or parsed documents); with them a reference a record checked is compared with the snapshot.
-    A folder that cannot be read raises FolderUnreadable; a bad as_of raises ValueError."""
+    `view` (a mapping of `items/PLN-0001.json` to the text of that file) is the folder as it would be after a write: the disk is
+    not read then. A folder that cannot be read raises FolderUnreadable; a bad as_of raises ValueError."""
     _asof(as_of)
     rep = _Report()
-    fold = _Folder(path, rep)
+    fold = _Folder(path, rep, view)
     model = _Model(fold)
     snaps = _snapshots(list(catalogues), rep)
     _check_items(fold, rep, snaps)
@@ -1030,6 +1095,7 @@ def check_answer(document, path, as_of=None, catalogues=()):
     if stated and not any("stated" in n for n in notes):
         add('N11 a stated outcome or decision is shown without the word "stated" in the notes')
     if (document.get("ok") is True and document.get("command") in ("plan", "gaps", "list", "get") and as_of is None
+            and not (document.get("command") == "get" and isinstance(data, dict) and data.get("kind") != "item")
             and not any("as-of" in n.lower() or "as_of" in n.lower() for n in notes)):
         add("N47 without an as-of date the answer does not say in its notes that dates were not judged")
     names = set()
@@ -1074,6 +1140,21 @@ def _rowdiff(shown, derived, keys, textual=("title", "owner", "question", "sourc
                                     and type(shown.get(k)) is type(derived.get(k)))]
 
 
+def _plan_decisions(fold, digest):
+    """The stored decisions on a printed plan: bound to the hash (target and target_sha256), one counting (later date, then
+    higher number)."""
+    found = []
+    for did in fold.ids("decision"):
+        rec = fold.get("decision", did)
+        if rec.get("target") == digest == rec.get("target_sha256") and rec.get("decision") in DECISION_WORDS:
+            found.append((_key(rec, did), did, rec))
+    best = max(found, default=None, key=lambda t: t[0])
+    return [{"id": did, "decision": rec["decision"], "by": fold_line(rec["by"]) if _isstr(rec.get("by")) else None,
+             "date": rec.get("date"), "counts": best is not None and did == best[1],
+             "reason": fold_line(rec["reason"]) if _isstr(rec.get("reason")) and rec["reason"].strip() else None}
+            for _, did, rec in found]
+
+
 def check_plan(document, path, criteria=None, as_of=None, catalogues=()):
     """Problems in one `plans-plan/1` document (or an answer holding it as `data`) against the records: every score and its
     arithmetic, the order, the ready before the blocked, the suggested inputs, the live items only, every gap, the collection
@@ -1096,8 +1177,10 @@ def check_plan(document, path, criteria=None, as_of=None, catalogues=()):
     if document.get("library") != "plans":
         add("N27 the library is not plans")
     for key in PLAN_KEYS:
-        if key not in document and key not in ("content_hash",):
+        if key not in document:
             add(f"N27 the plan lacks `{key}`")
+    if document.get("criteria_defaults") != want["criteria_defaults"]:
+        add("N43 criteria_defaults are not the defaults of the criteria used")
     if document.get("as_of") != want["as_of"]:
         add(f"N47 as_of is {document.get('as_of')!r}, derived {want['as_of']!r}")
     if document.get("criteria_id") != want["criteria_id"]:
@@ -1168,21 +1251,36 @@ def check_plan(document, path, criteria=None, as_of=None, catalogues=()):
         for g in gaps:
             if _hidden(g) or len(g) > TEXT_CAP:
                 add("N16 a gap is not a single printable line")
-        for g in want["gaps"]:
-            if g not in gaps:
-                add(f"N43 a gap is not listed: {g}")
-        for g in gaps:
-            if g not in want["gaps"]:
-                add(f"N43 a gap is listed that the records do not give: {fold_line(g)[:80]}")
-        if sorted(gaps) == sorted(want["gaps"]) and gaps != want["gaps"]:
-            add("N43 the gaps are not in the derived order")
-    if "content_hash" in document:
-        body = {k: document[k] for k in PLAN_KEYS if k in document and k != "content_hash"}
-        try:
-            if document["content_hash"] != sha(body):
-                add("N37 the plan's content_hash does not recompute from its keys (family ruling 1)")
-        except (ValueError, TypeError, RecursionError):
-            add("N37 the plan cannot be hashed")
+        def alike(g, w):             # a note a person wrote may be shown as its placeholder, under the same item
+            pre = re.match(r"(PLN-\d+: )?", g).group(0)
+            return g == w or (w.startswith(pre) and _same(g[len(pre):], w[len(pre):]))
+        if not (len(gaps) == len(want["gaps"]) and all(alike(g, w) for g, w in zip(gaps, want["gaps"]))):
+            for g in want["gaps"]:
+                if not any(alike(x, g) for x in gaps):
+                    add(f"N43 a gap is not listed: {g}")
+            for g in gaps:
+                if not any(alike(g, x) for x in want["gaps"]):
+                    add(f"N43 a gap is listed that the records do not give: {fold_line(g)[:80]}")
+            if not any(p.startswith("N43 a gap") for p in problems):
+                add("N43 the gaps are not in the derived order")
+    try:
+        digest = plan_hash(document)
+    except (ValueError, TypeError, RecursionError):
+        digest = None
+        add("N37 the plan cannot be hashed")
+    if digest is not None and document.get("plan_sha256") != digest:
+        add("N37 plan_sha256 does not recompute from the keys of the plan (every defined key but plan_sha256 and decisions)")
+    got = document.get("decisions")
+    if not isinstance(got, list) or not all(isinstance(r, dict) for r in got):
+        add("N10 decisions is not a list of tables")
+    elif digest is not None:
+        wanted = _plan_decisions(fold, document.get("plan_sha256"))
+        if [r.get("id") for r in got] != [r["id"] for r in wanted]:
+            add("N10 the decisions shown are not the stored decisions bound to this plan's hash")
+        else:
+            for r, d in zip(got, wanted):
+                for k in _rowdiff(r, d, DECISION_ROW_KEYS, textual=("by", "reason")):
+                    add(f"N10 `{k}` of {d['id']} in decisions is {r.get(k)!r}, derived {d[k]!r}")
     for t in _strings(document):
         if _hidden(t) or _CLOCK.search(t) or _HOME.search(t):
             add("N33 a text of the plan holds a control or format character, a clock time or a path")

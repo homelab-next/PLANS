@@ -362,7 +362,12 @@ def run(library, root, kind, files, date, snaps):
             notes.append(f"file {position} ({name}): {bad}")
             continue
         gaps, dropped = reading.kept_gaps()
-        row["gaps"] = [text.shown(g)[0] for g in gaps]
+        row["gaps"] = []
+        for gap in gaps:
+            line, _, held = text.shown_class(gap)
+            row["gaps"].append(line)
+            if held:
+                notes.append(f"withheld: a gap note of file {position} ({held})")
         if reading.cuts or dropped:
             cut_count += len(set(reading.cuts)) + bool(dropped)
             what = list(dict.fromkeys(reading.cuts)) + ([f"{dropped} gap notes not stored"] if dropped else [])

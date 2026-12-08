@@ -37,13 +37,13 @@ class Shipped(unittest.TestCase):
         self.assertIn("suggested", {r["label"] for r in data["ranked_items"]})
         self.assertIn("stated", {r["label"] for r in data["ranked_items"]})
         self.assertEqual(len(data["collection_plan"]), 2)
-        self.assertTrue([r for r in data["ranked_items"] if r["state"] == "blocked" and r["waiting_on"]])
+        self.assertTrue([r for r in data["ranked_items"] if r["state"] == "blocked" and r["waits_for"]])
         for gap in ("item aligns to no objective", "objective OBJ-0004 has no planned work", "question ASQ-0003 has no collection item",
                     "collection item has no source", "item has no owner", "item has no due date",
                     "waits_for names missing item PLN-0099", "impact: 3 (default from criteria)",
                     "impact out of range, treated as missing"):
             self.assertTrue(any(gap in g for g in data["gaps"]), gap)
-        self.assertEqual([d["word"] for d in data["decisions"]], ["approved-stated"])
+        self.assertEqual([d["decision"] for d in data["decisions"]], ["approve"])
 
     def test_the_chain_ranks_the_blocked_item_after_every_ready_one(self):
         _, found, _ = inproc(["plan", "--as-of", AS_OF])

@@ -89,7 +89,7 @@ class Plan(unittest.TestCase):
         self.assertEqual((code, found["data"]["written"]), (0, True))
         _, again, _ = inproc(["plan", "--data", root, "--as-of", "2026-03-01"])
         self.assertEqual(again["data"]["plan_sha256"], digest)
-        self.assertEqual([(d["id"], d["word"], d["counts"]) for d in again["data"]["decisions"]], [("DEC-0001", "approved-stated", True)])
+        self.assertEqual([(d["id"], d["decision"], d["counts"]) for d in again["data"]["decisions"]], [("DEC-0001", "approve", True)])
         self.assertIn("stated: this decision is a claim written in a file, not an authenticated record", again["notes"])
         # the same hash given for a plan printed with other arguments is not found
         code, found, _ = inproc(["approve", digest, "--by", "R", "--date", "2026-03-02", "--as-of", "2026-04-01", "--data", root])

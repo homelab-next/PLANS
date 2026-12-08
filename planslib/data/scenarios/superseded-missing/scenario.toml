@@ -1,4 +1,4 @@
-title = "A replaced item is superseded and leaves the plan; a waits_for naming a replaced or a missing item is a gap, and the waiting item stays blocked"
+title = "A replaced item is superseded and leaves the plan; a waits_for naming a missing item is a gap, and an item waiting for a replaced or a missing item stays blocked"
 
 [[step]]
 run = ["add", "item", "@a.toml", "@b.toml", "@c.toml", "--date", "2026-01-02"]
@@ -11,7 +11,7 @@ says = ["replaced by PLN-0002"]
 
 [expect]
 order = ["PLN-0002", "PLN-0003"]
-gaps = ["PLN-0003: waits_for names missing item PLN-0042", "PLN-0003: waits_for names superseded item PLN-0001 (replaced by PLN-0002)"]
+gaps = ["PLN-0003: waits_for names missing item PLN-0042"]
 [expect.states]
 "PLN-0001" = "superseded"
 "PLN-0003" = "blocked"

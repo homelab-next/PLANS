@@ -629,12 +629,6 @@
    "NoneType",
    "str"
   ],
-  "data.next_steps[].flags": [
-   "list"
-  ],
-  "data.next_steps[].flags[]": [
-   "str"
-  ],
   "data.next_steps[].id": [
    "str"
   ],
@@ -660,14 +654,12 @@
   "data.ranked_items[].arithmetic": [
    "str"
   ],
+  "data.ranked_items[].blocked_reason": [
+   "NoneType",
+   "str"
+  ],
   "data.ranked_items[].by_model": [
    "bool"
-  ],
-  "data.ranked_items[].defaulted": [
-   "list"
-  ],
-  "data.ranked_items[].defaulted[]": [
-   "str"
   ],
   "data.ranked_items[].due": [
    "NoneType",
@@ -688,18 +680,9 @@
   "data.ranked_items[].label": [
    "str"
   ],
-  "data.ranked_items[].notes": [
-   "list"
-  ],
-  "data.ranked_items[].notes[]": [
-   "str"
-  ],
   "data.ranked_items[].owner": [
    "NoneType",
    "str"
-  ],
-  "data.ranked_items[].rank": [
-   "int"
   ],
   "data.ranked_items[].score": [
    "int"
@@ -707,25 +690,7 @@
   "data.ranked_items[].state": [
    "str"
   ],
-  "data.ranked_items[].suggested_inputs": [
-   "dict"
-  ],
-  "data.ranked_items[].suggested_inputs.effort": [
-   "int"
-  ],
-  "data.ranked_items[].suggested_inputs.impact": [
-   "int"
-  ],
-  "data.ranked_items[].suggested_inputs.urgency": [
-   "int"
-  ],
   "data.ranked_items[].title": [
-   "str"
-  ],
-  "data.ranked_items[].waiting_on": [
-   "list"
-  ],
-  "data.ranked_items[].waiting_on[]": [
    "str"
   ],
   "data.ranked_items[].waits_for": [

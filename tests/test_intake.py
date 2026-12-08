@@ -210,7 +210,7 @@ class Outcomes(unittest.TestCase):
         self.assertEqual(record["evidence"], ["ticket:EX-1"])
         self.assertEqual(record["item_sha256"], stored(root, "PLN-0001") and __import__("planslib.store", fromlist=["x"]).hashes("item", stored(root, "PLN-0001"))[1])
         _, got, _ = inproc(["list", "--data", root])
-        self.assertEqual([r["state"] for r in got["data"]["items"] if r["kind"] == "item"], ["planned"])
+        self.assertEqual([r["state"] for r in got["data"]["items"] if r["kind"] == "item"], ["blocked"])    # read as blocked
 
     def test_an_outcome_naming_a_missing_item_is_stored_with_a_gap(self):
         body = 'schema = "plans-outcome/1"\nitem = "PLN-0042"\noutcome = "done"\nby = "Analyst"\ndate = "2026-02-01"\n'

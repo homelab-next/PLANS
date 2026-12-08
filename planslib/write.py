@@ -51,11 +51,12 @@ def view_of(root, planned):
 
 
 def guard(root, planned):
-    """Ask the checker about the folder as it would be after the write, once. Any problem it names refuses the write with
-    Refused (nothing is written)."""
-    problems = checkhook.check_before_write(view_of(root, planned))
-    if problems:
-        raise Refused([text.one_line(str(p), 500)[0] for p in problems])
+    """Ask the checker about the folder as it would be after the write. A hard problem the write would ADD refuses it with
+    Refused (nothing is written); a problem the folder already had is not the write's, so a damaged folder can be added to."""
+    found = checkhook.check_before_write(view_of(root, planned))
+    added = [p for p in found if p not in checkhook.check_before_write(view_of(root, []))] if found else []
+    if added:
+        raise Refused([text.one_line(str(p), 500)[0] for p in added])
 
 
 def folder(root, name):

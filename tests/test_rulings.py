@@ -82,7 +82,7 @@ class Rulings(unittest.TestCase):
         self.assertEqual([sorted(v) for v in seen], [["items/PLN-0001.json", "items/PLN-0002.json"],
                                                       ["decisions/DEC-0001.json", "items/PLN-0001.json", "items/PLN-0002.json"]])
         other = tmp(self)
-        with mock.patch.object(checkhook, "check_before_write", lambda view: ["a hard problem the write would add"]):
+        with mock.patch.object(checkhook, "check_before_write", lambda view: ["a hard problem the write would add"] if view else []):
             code, found, _ = inproc(["add", "item", path, "--date", "2026-01-02", "--data", other])
         self.assertEqual((code, found["error"]["problems"]), (1, ["a hard problem the write would add"]))
         self.assertFalse((other / "items").exists())
