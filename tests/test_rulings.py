@@ -121,7 +121,8 @@ class Rulings(unittest.TestCase):
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 names = ([a.name.split(".")[0] for a in node.names] if isinstance(node, ast.Import)
                          else [(node.module or "").split(".")[0]] if isinstance(node, ast.ImportFrom) and node.level == 0 else [])
-                self.assertFalse(banned & set(names), f"{path.name}:{getattr(node, 'lineno', 0)}")
+                allowed = {"subprocess"} if path.name == "ask.py" else set()      # the one place PATH is asked (tests/test_ask.py holds it)
+                self.assertFalse((banned - allowed) & set(names), f"{path.name}:{getattr(node, 'lineno', 0)}")
 
     def test_n19_n33_no_output_holds_a_traceback_path_host_or_user(self):
         for argv in (["plan"], ["gaps"], ["get", "PLN-0001"], ["list"], ["catalogue"]):

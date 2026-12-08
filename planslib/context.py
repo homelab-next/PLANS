@@ -39,6 +39,7 @@ class Overlay:
         self.snapshots = []        # (token, Snapshot, the file's name) in the order of the names
         self.paths = []            # (the library's label, the file) of the same
         self.criteria = None       # the private criteria as {w_*, default_*}, or None
+        self.ask = None            # PATH's command, from plans/ask.toml (key `path`): only the hub's overlay names one
         self.roles = None          # None: no file, anyone may be named; else {folded role: frozenset of folded holder names}
 
     def note(self, said):
@@ -106,6 +107,7 @@ def load(folder):
     _catalogues(overlay, os.path.join(base, "catalogues"))
     _roles(overlay, os.path.join(base, "roles.toml"))
     _criteria(overlay, os.path.join(base, "criteria.toml"))
+    _ask(overlay, os.path.join(base, "ask.toml"))
     return overlay
 
 
@@ -196,3 +198,19 @@ def _criteria(overlay, path):
         else:
             overlay.note(f"context: plans/criteria.toml: {key} is not an integer from {low} to {high}, the default is used")
     overlay.criteria = found
+
+
+def _ask(overlay, path):
+    """plans/ask.toml: `path = "COMMAND"`, the command `plans phase` runs, read-only, to ask PATH (never an input document's)."""
+    if not os.path.lexists(path):
+        return
+    try:
+        document = tomllib.loads(read_file(path, ROLES_BYTES).decode("utf-8"))
+    except (Unreadable, UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError):
+        overlay.note("context: plans/ask.toml cannot be read as TOML, so PATH is not asked")
+        return
+    command = document.get("path")
+    if isinstance(command, str) and command.strip() and "\x00" not in command:
+        overlay.ask = command
+    else:
+        overlay.note('context: plans/ask.toml holds no path = "COMMAND", so PATH is not asked')
