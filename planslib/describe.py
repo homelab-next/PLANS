@@ -25,6 +25,8 @@ SCHEMAS = {
     "plans-criteria/1": {"private": True, "form": "json", "hash": None},
     "plans-outcome/1": {"private": True, "form": "json", "hash": None},
     "plans-decision/1": {"private": True, "form": "json", "hash": None},
+    "plans-limits/1": {"private": True, "form": "toml", "hash": None},
+    "phase-document/1": {"private": True, "form": "markdown", "hash": {"field": "sha256", "without": ["sha256"]}},
     "plans-plan/1": {"private": True, "form": "json", "hash": None, "carried_in": "data of library-answer/1"},
 }
 
@@ -42,6 +44,9 @@ COMMANDS = (
      "example": ["gaps", "--as-of", "2026-06-01", "--json"]},
     {"name": "plan", "emits": contract.ANSWER, "arguments": ["as-of", "criteria", "catalogue", "document"],
      "action_effect": "read-only", "example": ["plan", "--as-of", "2026-06-01", "--json"]},
+    {"name": "phase", "emits": "phase-document/1",
+     "arguments": ["inputs", "case", "made-at", "out", "context", "json", "catalogue", "have", "ask", "incorporate", "supersede", "criteria",
+                   "save-answers"], "action_effect": "read-only", "example": ["phase", "--json"]},
     {"name": "template", "emits": contract.ANSWER, "arguments": ["kind"], "action_effect": "read-only",
      "example": ["template", "item", "--json"]},
     {"name": "check", "emits": contract.ANSWER, "arguments": ["as-of", "catalogue"], "action_effect": "read-only",
@@ -60,12 +65,37 @@ COMMANDS = (
 )
 
 # the MCP server's tools, each with the command it answers as (a find is a list with a query)
-TOOLS = (("describe", "describe"), ("find", "list"), ("gaps", "gaps"), ("get", "get"), ("list", "list"), ("plan", "plan"))
+TOOLS = (("describe", "describe"), ("find", "list"), ("gaps", "gaps"), ("get", "get"), ("list", "list"), ("phase", "phase"), ("plan", "plan"))
+
+
+PHASE = {
+    "inputs": ["phase-document", "record", "folder", "catalogue", "answer", "text"],
+    "item_kinds": ["step", "collection", "limit"],
+    "id_shape": {"step": "STEP-[0-9]{4,}", "collection": "COL-[0-9]{4,}", "limit": "LIM-[0-9]{4,}"},
+    "same_thing": {
+        "step": "the same goal served by the same library item (or the same measure to record): the ID is kept across cycles and never reused",
+        "collection": "the same goal and the same kind of data PATH is asked about",
+        "limit": "the same statement of a limit (a cap, a kind of data on hand, an exclusion, a wait, an order, a ranking of a goal)",
+    },
+    "catalogues": ["hunt", "clear", "harden", "assess", "detect", "dissect", "asq", "publish"],
+    "siblings": ["path"],
+    "asks": {"path": {"option": "--ask", "form": "path=COMMAND", "overlay": "plans/ask.toml", "read_only": True,
+                      "arguments": ["routes", "--start", "--goal"], "answer_input": "library-answer/1 holding PATH's explore"}},
+    "reference_content": ["plans-criteria/1"],
+    "case_work": ["plans-limits/1", "plans-item/1", "plans-outcome/1", "plans-decision/1", "phase-outcome/1", "phase-issue/1",
+                  "phase-proposal/1", "phase-decision/1"],
+    "complete_input": "a GOALS document whose goals say what they concern, the catalogue snapshots of the libraries those concerns name, "
+                      "and PATH's answers (or its command) for each kind of data a goal names",
+    "supersede": {"option": "--supersede"},
+    "arguments": ["have", "criteria", "incorporate", "supersede"],
+    "registry_adds": {"kinds": {"plans": {"step": "STEP-[0-9]{4,}", "collection": "COL-[0-9]{4,}", "limit": "LIM-[0-9]{4,}"}},
+                      "schemas": {"plans": ["plans-limits/1"]}},
+}
 
 
 def build():
     return {
-        "schema": contract.DESCRIBE, "contract": CONTRACT,
+        "schema": contract.DESCRIBE, "contract": CONTRACT, "part17_revision": 3, "phase": dict(PHASE),
         "library": TOKEN, "version": __version__,
         "title": "Rank and link planned work and print a plan: records, gaps and a plan document",
         "schemas": {name: dict(rule) for name, rule in SCHEMAS.items()},

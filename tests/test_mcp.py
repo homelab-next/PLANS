@@ -19,7 +19,7 @@ class Tools(unittest.TestCase):
     def test_the_tools_are_the_six_read_only_ones(self):
         reply = self.server.answer(b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}')
         tools = reply["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["plans_describe", "plans_find", "plans_gaps", "plans_get", "plans_list", "plans_plan"])
+        self.assertEqual([t["name"] for t in tools], ["plans_describe", "plans_find", "plans_gaps", "plans_get", "plans_list", "plans_phase", "plans_plan"])
         for tool in tools:
             self.assertEqual(tool["annotations"], {"readOnlyHint": True, "openWorldHint": False})
             self.assertFalse(set(tool["inputSchema"]["properties"]) & {"by", "date", "reason", "name", "decision", "data", "context"})

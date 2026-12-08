@@ -70,6 +70,15 @@ To approve a printed plan, give `approve` the `plan_sha256` the plan prints and 
 plan was printed with; the plan is printed again and the hash must be the same, else nothing is written. The decision binds to that
 hash and counts for nothing against a plan that changed.
 
+## PLANS as a phase
+
+`plans phase [INPUT...]` hands back ONE Markdown document (family contract part 17, revision 3): the course of action for the goals handed in.
+See `docs/phase-spec.md` (what it does) and `docs/phase-document.md` (what a reader of the plan can rely on).
+
+```sh
+plans phase --json   # handed nothing, it says what it needs
+```
+
 ## The records
 
 A data folder holds one JSON file for each record, written once and never edited by the library: `items/PLN-NNNN.json`,

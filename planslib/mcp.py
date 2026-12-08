@@ -127,6 +127,17 @@ TOOL_LIST = [
                                       "maxLength": 100}},
     ),
 ]
+TOOL_LIST.append(_tool(
+    "plans_phase",
+    "The phase document (contract 17): the documents handed in as objects (a GOALS document as its data, catalogue snapshots, records) "
+    "turned into ONE course of action; the data of the document comes back. Read-only: it never runs a command and never asks PATH "
+    "(an answer of PATH may be handed in as an object).",
+    {"documents": {"type": "array", "items": {"type": "object"}, "maxItems": 100,
+                   "description": "phase documents (their data), records and catalogue snapshots, as objects"},
+     "case": {"type": "string", "maxLength": 100}, "made_at": {"type": "string", "description": "YYYY-MM-DDTHH:MM:SSZ"},
+     "have": {"type": "array", "items": {"type": "string", "maxLength": 64}, "maxItems": 50, "description": "kinds of data on hand"},
+     "criteria": {"type": "string", "maxLength": 100}},
+))
 TOOL_LIST.sort(key=lambda t: t["name"])
 TOOL_NAMES = {t["name"] for t in TOOL_LIST}
 TOOL_ARGS = {t["name"]: set(t["inputSchema"]["properties"]) for t in TOOL_LIST}
@@ -275,7 +286,7 @@ class Server:
         try:
             _check_unknown_args(name, arguments)
             structured = self._run_tool(name, arguments)
-            text = _text_of(structured)
+            text = clean(structured["headline"], TEXT_CAP) if name == "plans_phase" else _text_of(structured)
             is_error = not structured.get("ok", True)
             return {
                 "content": [{"type": "text", "text": text}],
@@ -319,9 +330,28 @@ class Server:
         document, _ = serve.run(lib, command, snaps=snaps, overlay=self.overlay, **arguments)
         return contract.add_notes(document, self.overlay.notes)
 
+    def _phase(self, arguments):
+        """The phase document of objects handed in. Nothing is run: no command is ever given, so PATH is never asked."""
+        from . import phasecmd
+        documents = arguments.get("documents", [])
+        if not isinstance(documents, list) or not all(isinstance(d, dict) for d in documents) or len(documents) > phasecmd.MAX_OBJECTS:
+            raise ToolError("bad-input", "documents is a list of objects, at most 100")
+        case = _validate_string(arguments, "case", max_len=100)
+        made_at = _validate_string(arguments, "made_at", max_len=30)
+        if made_at is not None and not phasecmd.is_time(made_at):
+            raise ToolError("bad-input", "made_at is a UTC time, YYYY-MM-DDTHH:MM:SSZ")
+        have = arguments.get("have", [])
+        if not isinstance(have, list) or not all(isinstance(t, str) for t in have) or len(have) > 50:
+            raise ToolError("bad-input", "have is a list of kinds of data")
+        data, _ = phasecmd.from_objects(documents, case=case, made_at=made_at, have=have,
+                                        criteria=_validate_string(arguments, "criteria", max_len=100))
+        return data
+
     def _run_tool(self, name, arguments):
         if name == "plans_describe":
             return describe.build()
+        if name == "plans_phase":
+            return self._phase(arguments)
         as_of = _validate_date(arguments) if "as_of" in TOOL_ARGS[name] else None
         library = self._get_library(as_of)
         if name == "plans_plan":
@@ -353,6 +383,7 @@ def _command_for(name):
         "plans_find": "list",
         "plans_gaps": "gaps",
         "plans_plan": "plan",
+        "plans_phase": "phase",
     }
     return mapping.get(name, "unknown")
 
