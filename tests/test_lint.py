@@ -270,7 +270,7 @@ class Wording(Base):
 
 class Outcomes(Base):
     def test_an_outcome_on_an_item_that_is_not_stored_is_hard(self):
-        self.hard(edit("outcomes", "OUT-0001", setkey("item", "PLN-0098"), L.OUTCOME_KEYS)(L.records()), "N14")
+        self.hard(edit("outcomes", "OUT-0001", setkey("item", "PLN-0098"), L.OUTCOME_KEYS)(L.records()), "OUTC")
 
     def test_an_outcome_on_another_version_is_a_stale_note_and_counts_for_nothing(self):
         recs = edit("outcomes", "OUT-0001", setkey("item_sha256", "0" * 64), L.OUTCOME_KEYS)(L.records())

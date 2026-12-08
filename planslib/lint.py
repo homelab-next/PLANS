@@ -13,7 +13,7 @@ text, the IDs, the derived states and the whole ranking are stated again here.
 
 A problem is a break of something the decisions, the design or a family ruling say plainly. A note is a point the design leaves
 open, an unknown word (read as the cautious default), a gap, or a stale reference: nothing a person must fix. Each line starts
-with the invariant it concerns (`N05`) or with `FILE`, `SCHEMA`, `NOTE`, `STALE`, `RANK`, `CRIT`, `REF`.
+with the invariant it concerns (`N05`) or with `FILE`, `SCHEMA`, `NOTE`, `STALE`, `RANK`, `CRIT`, `REF`, `OUTC`.
 Exit: 0 clean, 1 a problem, 3 only notes, 2 the folder cannot be read (or a bad argument).
 """
 import argparse
@@ -837,13 +837,13 @@ def _check_outcomes(fold, rep, model):
         _dates(rep, file, rec, ("date", "created"))
         target = rec.get("item")
         if target not in model.items:
-            rep.hard("N14", file, f"names {fold_line(str(target))[:20]}, which is not a stored item")
+            rep.hard("OUTC", file, f"names {fold_line(str(target))[:20]}, which is not a stored item")
         elif rec.get("item_sha256") != model.hash[target]:
             rep.soft(file, "stale: the outcome was written against a different version of the item", "STALE")
         if _isstr(rec.get("outcome")) and rec["outcome"] not in OUTCOME_WORDS:
             rep.soft(file, "outcome is not done, dropped or blocked: it changes no state", "N31")
         if not (_isstr(rec.get("by")) and rec["by"].strip()):
-            rep.soft(file, "`by` is empty: nobody is named", "N14")
+            rep.soft(file, "`by` is empty: nobody is named", "OUTC")
         for e in _strs(rec.get("evidence")):
             if _absolute(e):
                 rep.hard("N33", file, "evidence holds an absolute path (hashes and locators only)")
