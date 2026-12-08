@@ -36,9 +36,9 @@ class Spine(unittest.TestCase):
                     with self.subTest(name, mod=mod):
                         self.assertNotIn(mod.split(".")[0], BANNED)
 
-    def test_the_spine_reads_its_registry_and_says_revision_3(self):
+    def test_the_spine_reads_its_registry_and_says_revision_4(self):
         from planslib.spine import phasedoc, registry
-        self.assertEqual(phasedoc.REVISION, 3)
+        self.assertEqual(phasedoc.REVISION, 4)
         self.assertIn("plans", registry.default().tokens())
         self.assertIn("goals", registry.default().tokens())
 
