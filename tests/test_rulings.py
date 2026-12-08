@@ -301,6 +301,18 @@ class Reconciliation(unittest.TestCase):
         put(root, item(1, title=""))
         self.assertEqual(self.plan(root)["ranked_items"][0]["title"], "(no title)")
 
+    def test_r22_an_outcome_that_another_outcome_replaces_counts_for_nothing(self):
+        root = tmp(self)
+        put(root, item(1))
+        h = sha("item", item(1))
+        put(root, outcome(1, item_sha256=h, outcome="blocked"))
+        put(root, outcome(2, item_sha256=h, outcome="done", replaces="OUT-0001", date="2026-01-01"))
+        self.assertEqual(lint.derive_states(root)["PLN-0001"]["state"], "done-stated")
+        _, got, _ = inproc(["list", "--data", root])
+        self.assertEqual([r["state"] for r in got["data"]["items"] if r["kind"] == "item"], ["done-stated"])
+        put(root, outcome(3, item_sha256=h, outcome="blocked", replaces="OUT-0002", date="2026-02-01"))
+        self.assertEqual(lint.derive_states(root)["PLN-0001"]["state"], "blocked")
+
     def test_r21_every_write_is_checked_and_check_runs_the_checker(self):
         root = examples_copy(self)
         code, found, _ = inproc(["check", "--data", root, "--as-of", "2026-06-01"])

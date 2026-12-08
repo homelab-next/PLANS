@@ -59,3 +59,4 @@ Made 2026-12-08 when the library (stages A and B), the independent checker (`pla
 - R19. Flags are sorted by name. The library was wrong.
 - R20. A title that is not stated is shown as `(no title)`. The checker was wrong.
 - R21. Every write is checked by the checker before it is kept (`planslib/checkhook.py`): a hard problem the write would ADD refuses it, exit 1, the reasons shown, nothing written; a problem the folder already had is not the write's. `plans check [--data DIR] [--catalogue FILE]... [--as-of D]` runs the checker (exit 0 clean, 3 only notes, 1 a problem, 2 unreadable). Every `--json` answer in the tests goes through `lint.check_answer`, every plan through `lint.check_plan` and equal to `lint.derive_plan`.
+- R22. An outcome that another stored outcome replaces counts for nothing (the library's reading); the checker let it count and was wrong.

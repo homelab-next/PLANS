@@ -396,7 +396,7 @@ The records are plain and the arithmetic is simple so that these changes are add
 
 ## Points the design left open, and the ruling
 
-The builder's 23 points and the checker's 18 points, folded into one table. "Wrong" says which side the ruling corrected (L the library, C the checker, D the design); each ruling has a test in tests/test_rulings.py (R1 to R21 of docs/decisions.md).
+The builder's 23 points and the checker's 18 points, folded into one table. "Wrong" says which side the ruling corrected (L the library, C the checker, D the design); each ruling has a test in tests/test_rulings.py (R1 to R22 of docs/decisions.md).
 
 | # | Point | Ruling | Wrong |
 |---|---|---|---|

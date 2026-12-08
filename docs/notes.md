@@ -3,7 +3,7 @@
 ## Where the design points went
 
 The builder's 23 points and the checker's 18 are folded into one table at the end of docs/design.md ("Points the design left open,
-and the ruling"); the rulings are in docs/decisions.md ("Rulings of the reconciliation", R1 to R21) with a test each in
+and the ruling"); the rulings are in docs/decisions.md ("Rulings of the reconciliation", R1 to R22) with a test each in
 tests/test_rulings.py. Who was wrong, in short: the library in R4, R5, R9, R13 to R16 and R19; the checker in R2, R3, R5, R6,
 R17, R18 and R20; the design in R1, R2, R4 and R10; both were right in R7 and R12. The builder's two statements that the checker
 and `plans check` were "not built" are out of date: they are built (R21).

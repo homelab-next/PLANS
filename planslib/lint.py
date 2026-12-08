@@ -312,9 +312,17 @@ class _Model:
                 self.replaced.add(target)
         self.hash = {i: _bound_hash(rec, "item") for i, rec in self.items.items()}
         self.outcome = {}      # item id -> winning outcome record (non-stale, later date, higher number)
-        for oid in fold.ids("outcome"):
+        outcomes = fold.ids("outcome")
+        replaced = set()       # an outcome another outcome replaces counts for nothing
+        for oid in outcomes:
+            old = fold.get("outcome", oid).get("replaces")
+            if _isstr(old) and old != oid and old in fold.recs["outcome"]:
+                replaced.add(old)
+        for oid in outcomes:
             rec = fold.get("outcome", oid)
             target = rec.get("item")
+            if oid in replaced:
+                continue
             if target in self.items and rec.get("item_sha256") == self.hash[target]:
                 best = self.outcome.get(target)
                 if best is None or _key(rec, oid) > _key(best[1], best[0]):

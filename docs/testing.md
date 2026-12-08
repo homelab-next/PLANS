@@ -17,7 +17,7 @@ every test makes its folders through the one helper, `tests.support.tmp`, which 
 | `test_intake`, `test_decide` | each write command: every row of the design's tables, hostile input, the reference check, refusals, a decision on an item and on a plan hash |
 | `test_plan`, `test_cli_read`, `test_contract`, `test_mcp` | the plan, the read commands, the family's shared contract test (copied unchanged but for its two path lines), the MCP server |
 | `test_context` | the private overlay |
-| `test_rulings` | one test for each family ruling that holds here and for the invariants that can be held from outside (no clock, no network or process import, write once, the hook called once per write), and one for each ruling of the reconciliation (R1 to R21) |
+| `test_rulings` | one test for each family ruling that holds here and for the invariants that can be held from outside (no clock, no network or process import, write once, the hook called once per write), and one for each ruling of the reconciliation (R1 to R22) |
 | `test_lint`, `test_lint_plan`, `test_lint_leaf_mutation`, `test_lint_independent`, `lintdata.py` | the checker, written by another author from the design alone and then changed by the rulings: it imports the standard library only |
 | `test_checker_breaks` | every deliberate break of `planslib/breaks.py` refused on the examples, a blind checker caught, a write that would add a hard problem refused |
 | `test_examples`, `make_examples.py` | the shipped example folder is made by running the library; a test makes it again and compares the bytes; every state, flag and gap is in it |
