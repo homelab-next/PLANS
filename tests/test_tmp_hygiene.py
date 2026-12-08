@@ -8,8 +8,6 @@ import unittest
 
 from .support import REPO, tmp
 
-# the contract test is the family's file, copied unchanged; its own context manager removes what it makes
-FAMILY_FILES = ("test_contract.py",)
 SLICE = ("tests.test_state", "tests.test_cli_read", "tests.test_examples", "tests.test_intake", "tests.test_decide",
          "tests.test_plan", "tests.test_context", "tests.test_mcp", "tests.test_scenarios")
 
@@ -20,7 +18,7 @@ class Hygiene(unittest.TestCase):
         place under /tmp, is a failure; a docstring or a comment that says the word is not."""
         makers = {"tempfile", "mkdtemp", "mkstemp", "TemporaryDirectory", "NamedTemporaryFile", "gettempdir", "mktemp"}
         for path in sorted((REPO / "tests").glob("*.py")):
-            if path.name in FAMILY_FILES or path.name in ("support.py", "test_tmp_hygiene.py"):
+            if path.name in ("support.py", "test_tmp_hygiene.py"):
                 continue
             tree = ast.parse(path.read_text(encoding="utf-8"))
             with self.subTest(path.name):

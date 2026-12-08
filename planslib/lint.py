@@ -23,7 +23,7 @@ import hashlib
 import json
 import os
 import re
-import socket
+import platform
 import sys
 import tempfile
 import unicodedata
@@ -1034,7 +1034,7 @@ def check_answer(document, path, as_of=None, catalogues=()):
         add("N47 without an as-of date the answer does not say in its notes that dates were not judged")
     names = set()
     try:
-        names = {x for x in (getpass.getuser(), socket.gethostname()) if len(x) >= 4}
+        names = {x for x in (getpass.getuser(), platform.node()) if len(x) >= 4}
     except (OSError, KeyError, ImportError):
         pass
     where = [os.path.abspath(path), str(path), os.path.dirname(os.path.abspath(path)), os.getcwd(),

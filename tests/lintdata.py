@@ -9,8 +9,8 @@ import copy
 import hashlib
 import json
 import os
-import shutil
-import tempfile
+
+from .support import tmp as support_tmp
 
 
 def canon(value):
@@ -43,11 +43,8 @@ def bound(rec, keys):
 
 
 def tmp(case):
-    """The one temporary folder of a test: its own name, removed by that exact path when the test ends."""
-    base = "/dev/shm" if os.path.isdir("/dev/shm") else None
-    path = tempfile.mkdtemp(prefix="plans-lint-", dir=base)
-    case.addCleanup(shutil.rmtree, path, True)
-    return path
+    """The suite's one temporary-folder helper (tests.support.tmp), as a string."""
+    return str(support_tmp(case))
 
 
 # ---- two small catalogue snapshots ------------------------------------------------------------------------------------
