@@ -1,0 +1,23 @@
+title = "A waits_for cycle is refused at add; the same cycle written by hand is reported on read and never crashes the plan"
+
+[[step]]
+run = ["add", "item", "@a.toml", "@b.toml", "--date", "2026-01-02"]
+exit = 1
+says = ["a cycle is refused"]
+
+[[step]]
+run = ["add", "item", "@c.toml", "--date", "2026-01-02"]
+exit = 0
+
+[[step]]
+edit = { file = "items/PLN-0001.json", old = '"waits_for": []', new = '"waits_for": ["PLN-0001"]' }
+
+[[step]]
+run = ["plan"]
+exit = 3
+says = ["waits_for cycle: PLN-0001"]
+
+[expect]
+order = ["PLN-0001"]
+[expect.states]
+"PLN-0001" = "blocked"

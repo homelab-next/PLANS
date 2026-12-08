@@ -1,0 +1,8 @@
+schema = "plans-item/1"
+title = "Patch the proxy"
+owner = "Analyst"
+due = "2026-03-01"
+aligns = ["goals:OBJ-0001"]
+impact = 4
+urgency = 4
+effort = 2

@@ -1,0 +1,5 @@
+schema = "plans-item/1"
+kind = "collection"
+title = "Collect the mail gateway logs"
+aligns = ["goals:OBJ-0001"]
+question = "asq:ASQ-0002"

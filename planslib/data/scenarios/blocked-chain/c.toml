@@ -1,0 +1,9 @@
+schema = "plans-item/1"
+title = "Third"
+owner = "Analyst"
+due = "2026-03-01"
+aligns = ["goals:OBJ-0001"]
+waits_for = ["PLN-0002"]
+impact = 5
+urgency = 5
+effort = 1

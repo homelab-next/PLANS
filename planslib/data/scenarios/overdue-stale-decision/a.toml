@@ -1,0 +1,8 @@
+schema = "plans-item/1"
+title = "Renew the certificate"
+owner = "Analyst"
+due = "2026-02-01"
+aligns = ["goals:OBJ-0001"]
+impact = 4
+urgency = 4
+effort = 2

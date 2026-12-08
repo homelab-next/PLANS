@@ -1,0 +1,17 @@
+title = "A replaced item is superseded and leaves the plan; a waits_for naming a replaced or a missing item is a gap, and the waiting item stays blocked"
+
+[[step]]
+run = ["add", "item", "@a.toml", "@b.toml", "@c.toml", "--date", "2026-01-02"]
+exit = 0
+
+[[step]]
+run = ["approve", "PLN-0001", "--by", "Reviewer One", "--date", "2026-01-03"]
+exit = 1
+says = ["replaced by PLN-0002"]
+
+[expect]
+order = ["PLN-0002", "PLN-0003"]
+gaps = ["PLN-0003: waits_for names missing item PLN-0042", "PLN-0003: waits_for names superseded item PLN-0001 (replaced by PLN-0002)"]
+[expect.states]
+"PLN-0001" = "superseded"
+"PLN-0003" = "blocked"

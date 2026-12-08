@@ -1,0 +1,22 @@
+title = "An item waiting for an item that is not done is blocked and listed after the ready ones; a stated done frees the next one"
+
+[[step]]
+run = ["add", "item", "@a.toml", "@b.toml", "@c.toml", "--date", "2026-01-02"]
+exit = 0
+
+[[step]]
+run = ["plan"]
+exit = 0
+says = ["waiting_on"]
+
+[[step]]
+run = ["add", "outcome", "@out.toml", "--date", "2026-02-02"]
+exit = 0
+says = ["OUT-0001"]
+
+[expect]
+order = ["PLN-0002", "PLN-0003", "PLN-0001"]
+[expect.states]
+"PLN-0001" = "done-stated"
+"PLN-0002" = "planned"
+"PLN-0003" = "blocked"

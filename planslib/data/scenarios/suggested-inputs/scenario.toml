@@ -1,0 +1,16 @@
+title = "Inputs a model suggested are ranked with the defaults and labelled suggested"
+
+[[step]]
+run = ["add", "item", "@a.toml", "@b.toml", "--date", "2026-01-02"]
+exit = 0
+
+[[step]]
+run = ["plan"]
+exit = 0
+says = ["suggested"]
+
+[expect]
+order = ["PLN-0001", "PLN-0002"]
+[expect.scores]
+"PLN-0001" = 12
+"PLN-0002" = 12

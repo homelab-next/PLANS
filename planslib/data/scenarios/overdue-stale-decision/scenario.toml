@@ -1,0 +1,30 @@
+title = "An item past its due date is overdue against an as-of date; an approval is stated, and goes stale when the item is edited by hand"
+
+[[step]]
+run = ["add", "item", "@a.toml", "--date", "2026-01-02"]
+exit = 0
+
+[[step]]
+run = ["approve", "PLN-0001", "--by", "Reviewer One", "--date", "2026-01-03"]
+exit = 0
+says = ["approved-stated", "claim written in a file"]
+
+[[step]]
+run = ["get", "PLN-0001", "--as-of", "2026-03-01"]
+exit = 0
+says = ["overdue", "approved-stated"]
+
+[[step]]
+edit = { file = "items/PLN-0001.json", old = "Renew the certificate", new = "Renew every certificate" }
+
+[[step]]
+run = ["get", "PLN-0001", "--as-of", "2026-03-01"]
+exit = 3
+says = ["stale: the decision was written against a different version of the record"]
+
+[expect]
+as_of = "2026-03-01"
+order = ["PLN-0001"]
+gaps = ["item PLN-0001 is overdue (due 2026-02-01 before as-of 2026-03-01)"]
+[expect.states]
+"PLN-0001" = "planned"

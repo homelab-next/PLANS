@@ -1,0 +1,16 @@
+title = "The collection plan lists question, source, collector and date; a collection item missing them is a gap, and so is a question with no item"
+
+[[step]]
+run = ["add", "item", "@a.toml", "@b.toml", "--date", "2026-01-02", "--catalogue", "@../../catalogues/asq-example.json"]
+exit = 0
+says = ["collection item has no source"]
+
+[[step]]
+run = ["plan", "--catalogue", "@../../catalogues/asq-example.json"]
+exit = 0
+says = ["collect_by", "path:proxy-logs"]
+
+[expect]
+catalogues = ["@../../catalogues/asq-example.json"]
+order = ["PLN-0001", "PLN-0002"]
+gaps = ["question ASQ-0003 has no collection item", "PLN-0002: collection item has no collector", "PLN-0002: collection item has no collect_by date"]

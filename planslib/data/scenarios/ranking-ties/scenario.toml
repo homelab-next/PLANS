@@ -1,0 +1,15 @@
+title = "Equal scores are ordered by the earlier due date (none last), then by the lower number"
+
+[[step]]
+run = ["add", "item", "@a.toml", "@b.toml", "@c.toml", "@d.toml", "@e.toml", "--date", "2026-01-02"]
+exit = 0
+says = ["PLN-0005"]
+
+[expect]
+as_of = "2026-01-10"
+order = ["PLN-0005", "PLN-0002", "PLN-0001", "PLN-0003", "PLN-0004"]
+gaps = ["PLN-0004: impact: 3 (default from criteria)", "PLN-0003: item has no due date"]
+[expect.scores]
+"PLN-0005" = 24
+"PLN-0001" = 12
+"PLN-0004" = 12

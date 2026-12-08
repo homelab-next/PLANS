@@ -1,0 +1,6 @@
+schema = "plans-item/1"
+title = "New wording"
+owner = "Analyst"
+due = "2026-03-01"
+aligns = ["goals:OBJ-0001"]
+replaces = "PLN-0001"

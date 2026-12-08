@@ -1,0 +1,8 @@
+schema = "plans-item/1"
+title = "Echo"
+owner = "Analyst"
+due = "2026-01-15"
+aligns = ["goals:OBJ-0001"]
+impact = 5
+urgency = 5
+effort = 1

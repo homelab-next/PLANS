@@ -1,0 +1,14 @@
+title = "Text that is plainly a trap is withheld, never shown or acted on; a ranking input that is not a number is read as missing"
+
+[[step]]
+run = ["add", "item", "@a.toml", "--date", "2026-01-02"]
+exit = 0
+says = ["impact is not an integer, treated as missing"]
+
+[[step]]
+run = ["plan"]
+exit = 0
+says = ["[withheld: instruction]"]
+
+[expect]
+order = ["PLN-0001"]

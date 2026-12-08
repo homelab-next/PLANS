@@ -1,0 +1,4 @@
+schema = "plans-item/1"
+title = "Delta"
+owner = "Analyst"
+aligns = ["goals:OBJ-0001"]
