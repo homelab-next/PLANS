@@ -36,7 +36,7 @@ GOAL_ID = re.compile(r"GOAL-[A-Za-z0-9._:@-]{1,90}")
 LIMIT_KEYS = {"schema", "id", "have", "max_steps_per_goal", "exclude", "waits", "order", "rank"}
 HEADING_CAP = phasedoc.GROUP_CAP
 LIMITS_HEADING = "Limits in force"
-QUESTION_ID = "PATH-{type}.json"
+QUESTION_ID = "ASK-path-{type}"
 CAP_WORDS = "At most {n} steps of a goal are planned at a time; the rest wait."
 
 
@@ -273,37 +273,35 @@ class Builder:
 
     # -- modes
     def modes(self):
-        docs = [(i, d) for i, d in self.loaded.documents_of(TOKEN)]
-        inc_hashes = {h for h in self.opts.incorporate}
+        """Revise (its newest earlier document is among the inputs), supersede (--supersede), and incorporate (--incorporate). A plan
+        revises one earlier plan or supersedes one, never both, and does not also incorporate the one it revises or supersedes: the
+        newest plan among the inputs IS the one a plan revises (17.4), so a plan to incorporate is an older one."""
+        docs = list(self.loaded.documents_of(TOKEN))
+        inc_hashes = set(self.opts.incorporate)
         sup = self.opts.supersede
         by_hash = {i.sha256: (i, d) for i, d in docs}
-        self.incorporated = []
-        for h in self.opts.incorporate:
-            if h in by_hash:
-                self.incorporated.append(by_hash[h])
-        own = [(i, d) for i, d in docs if i.sha256 not in inc_hashes]
         self.superseded = self.revised = None
         if sup:
-            pick = own[0] if sup is True and own else by_hash.get(sup) if sup is not True else None
-            if pick is None or (sup is not True and pick[0].sha256 in inc_hashes):
+            pick = docs[0] if sup is True and docs else by_hash.get(sup) if sup is not True else None
+            if pick is None:
                 raise PhaseError("--supersede names a plan that is not among the inputs: a plan supersedes an earlier plan of its own")
             self.superseded = pick
-            own = [p for p in own if p[0].sha256 != pick[0].sha256]
             self.names["supersede"] = pick[0].name
-        elif own:
-            self.revised, own = own[0], own[1:]
-        for i, _ in own:
-            self.ctx.skip(i, "an earlier document of this module", False, role="earlier")
-        for i, d in docs:
-            if i.sha256 in inc_hashes and (self.revised and i.sha256 == self.revised[0].sha256 or self.superseded and i.sha256 == self.superseded[0].sha256):
-                raise PhaseError("a plan revises one earlier plan or supersedes one, never both, and does not also incorporate it")
-        self.old = (self.revised or self.superseded or (None, None))[1]
-        self.old_input = (self.revised or self.superseded or (None, None))[0]
+        elif docs:
+            self.revised = docs[0]
+        chosen = self.revised or self.superseded
+        if chosen is not None and chosen[0].sha256 in inc_hashes:
+            raise PhaseError("a plan revises one earlier plan or supersedes one, never both, and does not also incorporate it: "
+                             "the plan to incorporate is the newest among the inputs, so name the plan to revise or supersede")
+        self.incorporated = [by_hash[h] for h in sorted(inc_hashes) if h in by_hash]
+        for i, _ in docs:
+            if chosen is None or i.sha256 != chosen[0].sha256:
+                self.ctx.skip(i, "an earlier document of this module", False, role="earlier")
+        self.old = (chosen or (None, None))[1]
+        self.old_input = (chosen or (None, None))[0]
         self.names["incorporate"] = [i.name for i, _ in self.incorporated]
-        if self.revised:
-            self.used.add(self.revised[0].sha256)
-        if self.superseded:
-            self.used.add(self.superseded[0].sha256)
+        if chosen:
+            self.used.add(chosen[0].sha256)
         self.old_items = {i["id"]: i for i in self.old["items"]} if self.old else {}
 
     # -- goals, upstream, catalogues
@@ -569,7 +567,7 @@ class Builder:
             if inp is not None:
                 self.used.add(inp.sha256)
             self.answers.append({"asked": qid, "input": digest})
-            self.answer_hash[t] = (digest, name, qid)
+            self.answer_hash[t] = (digest, name, qid, inp is not None)
             entry, route, reason = self.route_of(ex, t)
             if route:
                 self.routes[t] = route
@@ -587,7 +585,7 @@ class Builder:
                     spec = Spec(COLLECTION, gid, "path:" + t, "path")
                     spec.path_type, spec.route = t, self.routes[t]
                     spec.rest(self.goals_input, gid, upstream(self.goals_input, gid))
-                    digest, name, qid = self.answer_hash[t]
+                    digest, name, qid, _ = self.answer_hash[t]
                     spec.because_of("text", {"kind": "answer", "input": digest, "id": qid, "name": name})
                     spec.because_of("shown:Route", {"kind": "answer", "input": digest, "id": qid, "name": name})
                     self.specs.append(spec)
@@ -658,7 +656,7 @@ class Builder:
         for spec in specs:
             if spec.kind == STEP and spec.goal in self.goals:
                 for t in self.goals[spec.goal].paths:
-                    if t in self.routes:
+                    if t in self.routes and self.answer_hash[t][3]:
                         digest = self.answer_hash[t][0]
                         spec.beside.append({"label": "Route", "text": clip(f"{t}: {self.routes[t]}", 380), "input": digest})
                         spec.because_of("beside", {"kind": "answer", "input": digest, "id": self.answer_hash[t][2], "name": self.answer_hash[t][1]})
@@ -716,8 +714,6 @@ class Builder:
             self.taken_in.append((inp, doc, took))
             if took:
                 self.used.add(inp.sha256)
-            else:
-                ctx.skip(inp, "none of its steps was taken in", False, role="earlier")
             for why, ids in sorted(left.items()):
                 n = len(self.taken_in)
                 ctx.assume(f"ASM-notin-{inp.name[:40]}-{why.split()[0]}", f"{plural(len(ids), 'step')} of {inp.name} not taken in ({why}): {some(ids)}.",
@@ -1085,7 +1081,6 @@ class Builder:
         if taken:
             data["incorporates"] = sorted(taken, key=lambda r: (r["name"], r["sha256"]))
         args = self.opts.arguments(self.names)
-        args = {k: v for k, v in args.items() if k not in ("supersede", "incorporate")}
         if args:
             data["arguments"] = args
         if self.superseded:

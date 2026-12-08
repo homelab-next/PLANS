@@ -163,7 +163,12 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     as_json = "--json" in argv
     try:
-        args = parser().parse_args(argv)
+        args, extra = parser().parse_known_args(argv)
+        if extra:
+            if getattr(args, "command", None) == "phase" and not any(word.startswith("-") for word in extra):
+                args.inputs = [*args.inputs, *extra]        # an input given after an option is still an input
+            else:
+                raise Unreadable("unrecognized arguments")
     except Unreadable:
         # the message repeats no value the caller typed
         made_out = next((word for word in argv if word in COMMANDS), "unknown")

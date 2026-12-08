@@ -132,7 +132,7 @@ def run(args, environ=None):
             return 2
         for name, env in sorted(builder.saved.items()):
             try:
-                with open(folder / name, "xb") as handle:
+                with open(folder / (name + ".json"), "xb") as handle:
                     handle.write(canonical(env) + b"\n")
             except FileExistsError:
                 pass
