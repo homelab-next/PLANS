@@ -3,6 +3,7 @@ shipped examples made again by running the library. Skipped where HUB (or GOALS,
 import json
 import re
 import shutil
+import sys
 import unittest
 from pathlib import Path
 
@@ -106,8 +107,8 @@ class Excerpt(unittest.TestCase):
     def test_the_excerpt_in_docs_phase_document_is_held_to_the_shipped_documents(self):
         text = (REPO / "docs" / "phase-document.md").read_text(encoding="utf-8")
         lines = re.search(r"```json\n(.*?)```", text, re.S).group(1).strip().splitlines()
-        self.assertEqual(len(lines), 2)
-        for line, doc in zip(lines, ("complete", "cycle-2")):
+        self.assertEqual(len(lines), 3)
+        for line, doc in zip(lines, ("complete", "cycle-2", "cycle-2")):
             shown = json.loads(line)
             data = phasedoc.parse(next((ROOT / "documents" / doc).glob("*.md")).read_text(encoding="utf-8"))[0]
             real = {i["id"]: i for i in data["items"]}[shown["id"]]
@@ -125,27 +126,76 @@ class Excerpt(unittest.TestCase):
 
 
 class Kit(unittest.TestCase):
+    def run_kit(self, ask):
+        from hublib import conformance, registry
+        work = tmp(self)
+        reg = registry.load(REPO / "planslib" / "spine" / "data" / "registry.toml")
+        i = ROOT / "inputs"
+        # a limits record that HAS a cap, so that a done step frees a slot for a deferred one (D5) while the kit hands in its outcomes
+        body = 'have = ["address"]\nmax_steps_per_goal = 1\nrank = [{ goal = "GOAL-LOE-0002-E-02", impact = 5, urgency = 4, effort = 2 }]\n'
+        lim = k.limits(work, body, name="kit-limits.toml")
+        if ask:           # a small invented set: the kit wants two screens (only reported), and a step with a Route beside it is the case below
+            first = [k.goals_doc(work / "a", [{"id": "GOAL-LOE-0001-E-01", "concerns": ["path:account"]}]), k.catalogue(work / "a", "hunt", {"T1": "Scheduled Task"}), lim]
+            changed = [k.goals_doc(work / "b", [{"id": "GOAL-LOE-0001-E-01", "concerns": ["hunt:T1", "path:account"]}], made_at="2026-12-18T09:00:00Z"),
+                       k.catalogue(work / "a", "hunt", {"T1": "Scheduled Task"}), lim]
+            fake = write(work, "fake-path.py", "import json\nprint(json.dumps(json.loads(open(%r).read())['data']))\n" % str(i / "path" / "answer-account.json"))
+            words = ["--ask", f"path={sys.executable} {fake}"]
+        else:
+            words = None
+            first = [i / "goals" / "GOALS_20261212T090000Z.md", i / "catalogues" / "hunt.json", i / "catalogues" / "harden.json", lim]
+            changed = [i / "goals" / "GOALS_20261218T090000Z.md", i / "catalogues" / "hunt.json", i / "catalogues" / "harden.json", lim]
+        kit = work / "kit"
+        kit.mkdir()
+        results = conformance.run(["python3", "-B", "-m", "planslib"], first, kit, changed=changed, registry=reg, env={"PYTHONPATH": str(REPO)}, ask=words)
+        self.assertEqual([str(r) for r in results if not r.ok], [])
+        return results
+
     def test_the_conformance_kit_passes_against_plans_phase(self):
         if k.hub_lint() is None:
             self.skipTest("HUB is not beside this repository")
-        from hublib import conformance, registry
-        work = tmp(self)
-        reg = registry.load(write(work, "registry.toml", phasereg.toml_text()))
-        i = ROOT / "inputs"
-        lim = k.limits(work, 'have = ["address"]\nrank = [{ goal = "GOAL-LOE-0002-E-02", impact = 5, urgency = 4, effort = 2 }]\n', name="kit-limits.toml")
-        first = [i / "goals" / "GOALS_20261212T090000Z.md", i / "catalogues" / "hunt.json", i / "catalogues" / "harden.json", lim]
-        changed = [i / "goals" / "GOALS_20261218T090000Z.md", i / "catalogues" / "hunt.json", i / "catalogues" / "harden.json", lim]
-        kit = work / "kit"
-        kit.mkdir()
-        results = conformance.run(["python3", "-B", "-m", "planslib"], first, kit, changed=changed, registry=reg, env={"PYTHONPATH": str(REPO)})
-        self.assertEqual([str(r) for r in results if not r.ok], [])
+        results = self.run_kit(False)
         self.assertIn("beside-does-not-edit-an-item", [r.name for r in results])
         self.assertIn("supersede-lists-what-it-left-out", [r.name for r in results])
         self.assertTrue(all("not run" not in r.detail for r in results if r.name in ("supersede-lists-what-it-left-out", "changes-are-exact")))
 
+    def test_the_kit_rule_a_saved_answer_replays_exactly_is_run_with_ask_words_and_passes(self):
+        if k.hub_lint() is None:
+            self.skipTest("HUB is not beside this repository")
+        results = self.run_kit(True)
+        [rule] = [r for r in results if r.name == "a-saved-answer-replays-exactly"]
+        self.assertNotIn("not run", rule.detail)
+        self.assertTrue(rule.ok, rule)
+
+
+    def test_a_route_beside_a_step_for_an_answer_asked_for_is_what_the_independent_checker_accepts_and_hubs_phasedoc_check_does_not_know(self):
+        """D9 says both checkers accept a `beside` row that names an answer asked for directly. The independent checker does (`answer_rows`);
+        HUB's own `phasedoc.check` has no such exception, so the kit rule `checkers-agree` cannot pass for a module that asks and lays the route
+        beside a step. PLANS keeps the rows (D9: the same `beside` rows either way); this holds the one disagreement to exactly that."""
+        lint = k.hub_lint()
+        if lint is None:
+            self.skipTest("HUB is not beside this repository")
+        from hublib import phasedoc as hub_phasedoc
+        work = tmp(self)
+        i = ROOT / "inputs"
+        g = k.goals_doc(work, [{"id": "GOAL-LOE-0001-E-01", "concerns": ["hunt:T1", "path:account"]}])
+        cat = k.catalogue(work, "hunt", {"T1": "Scheduled Task"})
+        fake = write(work, "fake-path.py", "import json\nprint(json.dumps(json.loads(open(%r).read())['data']))\n" % str(i / "path" / "answer-account.json"))
+        out = work / "out"
+        out.mkdir()
+        code, _, _, err = k.run([g, cat, "--have", "address", "--ask", f"path={sys.executable} {fake}", "--case", k.CASE, "--made-at", k.T1, "--out", out])
+        self.assertEqual((code, err), (0, ""))
+        doc = out / "PLANS_20261214T090000Z.md"
+        reg = REPO / "planslib" / "spine" / "data" / "registry.toml"
+        self.assertEqual(lint.check_with_inputs(str(doc), [str(g), str(cat)], str(reg))[0], [])
+        mine = hub_phasedoc.check(str(doc), [str(g), str(cat)], registry=None)[0]
+        self.assertEqual(sorted({m.split(" has a beside row")[1] for m in mine}), [" whose input was never handed in"])
+        saved = out / "PLANS_20261214T090000Z.answer-ASK-path-account.json"
+        self.assertEqual(lint.check_with_inputs(str(doc), [str(g), str(cat), str(saved)], str(reg))[0], [])         # handed in, both are content
+        self.assertEqual(hub_phasedoc.check(str(doc), [str(g), str(cat), str(saved)], registry=None)[0], [])
+
 
 class Registry(unittest.TestCase):
-    def test_the_checker_only_notes_the_kinds_hubs_registry_lacks_for_plans(self):
+    def test_hubs_registry_as_vendored_lists_what_plans_makes_and_the_checker_finds_nothing_to_note(self):
         lint = k.hub_lint()
         if lint is None:
             self.skipTest("HUB is not beside this repository")
@@ -153,11 +203,11 @@ class Registry(unittest.TestCase):
         doc = write(work, "PLANS_20261214T090000Z.md", (ROOT / "documents" / "degraded" / "PLANS_20261214T090000Z.md").read_text(encoding="utf-8"))
         problems, notes = lint.check_file(str(doc), str(REPO / "planslib" / "spine" / "data" / "registry.toml"))
         self.assertEqual(problems, [])
-        self.assertTrue(any("step" in n for n in notes), notes)
+        self.assertEqual([n for n in notes if "screen" not in n], [])        # no kind or schema the registry lacks; the length is only ever reported
 
-    def test_describe_says_part_17_revision_3_and_what_17_7_asks_for_phase(self):
+    def test_describe_says_part_17_revision_4_and_what_17_7_asks_for_phase(self):
         said = describe.build()
-        self.assertEqual(said["part17_revision"], 3)
+        self.assertEqual(said["part17_revision"], 4)
         phase = said["phase"]
         self.assertEqual(phase["supersede"], {"option": "--supersede"})
         self.assertEqual(phase["siblings"], ["path"])
@@ -168,15 +218,15 @@ class Registry(unittest.TestCase):
             self.assertEqual(hub_describe.phase_problems(said), [])
         reg = phasereg.default()
         self.assertEqual({kind: shape for kind, shape in phase["id_shape"].items()}, {kind: reg.modules["plans"]["kinds"][kind] for kind in phase["item_kinds"]})
-        self.assertEqual(phase["registry_adds"]["schemas"]["plans"], ["plans-limits/1"])
+        self.assertNotIn("registry_adds", phase)
+        self.assertIn("plans-limits/1", reg.modules["plans"]["schemas"])
 
-    def test_the_registry_the_library_reads_is_hubs_unchanged_plus_the_one_extension(self):
+    def test_the_registry_the_library_reads_is_hubs_unchanged_with_nothing_added(self):
         from planslib.spine import registry
-        base, ext = registry.default(), phasereg.default()
-        self.assertEqual({t: m for t, m in base.modules.items() if t != "plans"}, {t: m for t, m in ext.modules.items() if t != "plans"})
-        self.assertEqual({a: b for a, b in ext.modules["plans"].items() if a not in ("kinds", "schemas")}, {a: b for a, b in base.modules["plans"].items() if a not in ("kinds", "schemas")})
-        text = phasereg.toml_text()
-        self.assertIn('limit = "LIM-[0-9]{4,}"', text)
+        self.assertEqual(phasereg.default().modules, registry.default().modules)
+        for kind, shape in (("step", "STEP-[0-9]{4,}"), ("collection", "COL-[0-9]{4,}"), ("limit", "LIM-[0-9]{4,}")):
+            self.assertEqual(registry.default().modules["plans"]["kinds"][kind], shape)
+        self.assertFalse(hasattr(phasereg, "toml_text") or hasattr(phasereg, "extended"))
 
 
 class Forms(unittest.TestCase):
