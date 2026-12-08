@@ -598,7 +598,7 @@ class Builder:
         for inp, rec in self.loaded.records(records.OUTCOME):
             found = records.problems(rec, self.reg)
             if found:
-                ctx.skip(inp, "the outcome is not whole: " + found[0], True)
+                ctx.skip(inp, "the outcome is not whole, so it is not laid beside a step: it goes to EVAL: " + found[0], False)
             elif rec["item"]["library"] != TOKEN:
                 ctx.skip(inp, "an outcome about an item of another module: it goes to EVAL", False)
             else:
@@ -607,7 +607,7 @@ class Builder:
             found = records.problems(rec, self.reg)
             item = rec.get("item") if isinstance(rec.get("item"), dict) else {}
             if found:
-                ctx.skip(inp, "the issue is not whole: " + found[0], True)
+                ctx.skip(inp, "the issue is not whole, so it is not laid beside a step: " + found[0], False)
             elif item.get("library") != TOKEN and rec.get("phase") != TOKEN:
                 ctx.skip(inp, "an issue about another module", False)
             else:

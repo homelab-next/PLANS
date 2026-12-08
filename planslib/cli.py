@@ -175,7 +175,7 @@ def main(argv=None):
         return _fail(made_out, "unknown-argument", "the command line cannot be read: see plans --help", as_json)
     except SystemExit as stop:      # --help
         return stop.code or 0
-    command, as_json = args.command, args.json
+    command, as_json = args.command, getattr(args, "json", False)
     try:
         if command == "describe":
             _emit(dumps(describe.build()) if as_json else _describe_text(describe.build()))
