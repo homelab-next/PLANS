@@ -219,7 +219,7 @@ def clean(folder):
 
 
 # What the design says the clean folder gives (default criteria; as-of 2026-02-10 only for the flags). By hand.
-SCORES = {1: 20, 2: 12, 3: 17, 4: 12, 5: 24, 6: 18, 9: 20, 11: 12, 12: 12, 13: 12, 14: 4, 15: 12}
+SCORES = {1: 20, 2: 12, 3: 15, 4: 12, 5: 24, 6: 18, 9: 20, 11: 12, 12: 12, 13: 12, 14: 4, 15: 12}
 READY = [1, 3, 12, 2, 11, 4, 13, 14]
 BLOCKED = [5, 9, 6, 15]
 STATES = {1: "planned", 2: "planned", 3: "planned", 4: "planned", 5: "blocked", 6: "blocked", 7: "done-stated",

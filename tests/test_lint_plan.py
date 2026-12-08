@@ -22,12 +22,15 @@ class WorkedExample(Folders):
                       L.item(3, impact=5, urgency=2, effort=4, due="2026-04-01"), L.item(4)]
 
     def test_the_design_scores_and_order(self):
+        # the design's table says 17 for PLN-0003, but its own arithmetic 3×5 + 2×2 − 1×4 is 15 (a slip in the table): the
+        # formula rules, and the order the design gives (20, then PLN-0003, then 12 by due, then 12 with a null due) holds
         plan = self.plan(self.items)
         self.assertEqual(ids(plan["ranked_items"]), ["PLN-0001", "PLN-0003", "PLN-0002", "PLN-0004"])
         self.assertEqual({r["id"]: r["score"] for r in plan["ranked_items"]},
-                         {"PLN-0001": 20, "PLN-0003": 17, "PLN-0002": 12, "PLN-0004": 12})
+                         {"PLN-0001": 20, "PLN-0003": 15, "PLN-0002": 12, "PLN-0004": 12})
         rows = {r["id"]: r for r in plan["ranked_items"]}
         self.assertEqual(rows["PLN-0001"]["arithmetic"], "3×4 + 2×5 − 1×2 = 20")
+        self.assertEqual(rows["PLN-0003"]["arithmetic"], "3×5 + 2×2 − 1×4 = 15")
         self.assertEqual(rows["PLN-0002"]["arithmetic"], "3×3 + 2×3 − 1×3 = 12")
         self.assertEqual(rows["PLN-0004"]["arithmetic"], "3×3 + 2×3 − 1×3 = 12")
 
