@@ -1,0 +1,69 @@
+{
+ "content_sha256": "b018d6df0ecc84355fe258cc9a7d7a2fb5c5add0c36d6dd6a99935a7590325b4",
+ "items": [
+  {
+   "action_effect": "read-only",
+   "id": "detect:T1003.001",
+   "kind": "detect",
+   "proves": "in-place",
+   "sections": [
+    "claim",
+    "proves",
+    "evidence",
+    "unknown"
+   ],
+   "sha256": "f4d38e22d1b4b33d98b4c42b448b499a7a4f5773e07a19673882173b1a36c124",
+   "status": {
+    "windows": "skeleton"
+   },
+   "title": "LSASS Memory"
+  },
+  {
+   "action_effect": "read-only",
+   "id": "detect:T1053.005",
+   "kind": "detect",
+   "proves": "in-place",
+   "sections": [
+    "claim",
+    "proves",
+    "evidence",
+    "unknown"
+   ],
+   "sha256": "d8c5bd45107461bee01adc47b055e60819caee109b806cd5d33a5ef1a9bccf03",
+   "status": {
+    "windows": "skeleton"
+   },
+   "title": "Scheduled Task"
+  },
+  {
+   "action_effect": "read-only",
+   "id": "state:M1018",
+   "kind": "state",
+   "proves": "in-place",
+   "sections": [
+    "claim",
+    "proves",
+    "evidence",
+    "unknown"
+   ],
+   "sha256": "c4df5faa8e9db40cc7ae5171adb339a62530bc3272d31655ceee6af7b6a1dc37",
+   "status": {
+    "containers": "skeleton",
+    "esxi": "skeleton",
+    "iaas": "skeleton",
+    "identity provider": "skeleton",
+    "linux": "skeleton",
+    "macos": "skeleton",
+    "network devices": "skeleton",
+    "office suite": "skeleton",
+    "saas": "skeleton",
+    "windows": "skeleton"
+   },
+   "title": "User Account Management"
+  }
+ ],
+ "library": "assess",
+ "schema": "library-catalogue/1",
+ "version": "0.1.0",
+ "vocab": {}
+}

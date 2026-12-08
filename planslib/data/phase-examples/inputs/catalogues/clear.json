@@ -1,0 +1,52 @@
+{
+ "content_sha256": "47c895e7b522a28612e43f120638456706969598358c2a0be4f51ae694e857ef",
+ "items": [
+  {
+   "id": "T1003.001",
+   "kind": "response",
+   "response_sha256": "402a2ea90019db670c09e36d5e7a19d8f4fe71e6ce03a8b57fd20bad2d744dc8",
+   "sections": [
+    "summary",
+    "mitigations",
+    "residue",
+    "uses",
+    "implies",
+    "locate",
+    "harden",
+    "assess",
+    "blind",
+    "sources"
+   ],
+   "sha256": "c9f61aa74eff963c3aa6428c57e8026c991651fe24f79f7506316162ce290520",
+   "status": {
+    "windows": "drafted"
+   },
+   "title": "LSASS Memory"
+  },
+  {
+   "id": "T1053.005",
+   "kind": "response",
+   "response_sha256": "99978e779f1f29eb537f08e93ef288790c18c79285d223ffa1cf48be4c5c8912",
+   "sections": [
+    "summary",
+    "mitigations",
+    "residue",
+    "uses",
+    "locate",
+    "harden",
+    "assess",
+    "blind",
+    "sources"
+   ],
+   "sha256": "bcbed18a0bbeff5e52f08acc90eafcf85d39ed4c353873722f19cad490aa83a5",
+   "status": {
+    "windows": "drafted"
+   },
+   "title": "Scheduled Task"
+  }
+ ],
+ "library": "clear",
+ "schema": "library-catalogue/1",
+ "version": "0.1.0",
+ "vocab": {}
+}

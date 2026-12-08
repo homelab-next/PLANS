@@ -1,0 +1,134 @@
+{
+ "command": "routes",
+ "data": {
+  "explore": {
+   "caveats": [],
+   "complete": true,
+   "goals": [
+    {
+     "by": null,
+     "goal": {
+      "kind": "type",
+      "type": "account"
+     },
+     "key": "type:account",
+     "reason": null,
+     "routes": [
+      "address_to_asset>asset_to_accounts"
+     ],
+     "status": "open"
+    }
+   ],
+   "limits": {
+    "allow_unconfirmed": false,
+    "max_hops": 6,
+    "max_routes": 20,
+    "max_weight": null
+   },
+   "playbooks": [
+    {
+     "goals": [],
+     "inputs": [
+      "address"
+     ],
+     "playbook": "address-triage",
+     "reaches": [
+      "address",
+      "asset",
+      "domain"
+     ],
+     "title": "Triage an address"
+    }
+   ],
+   "reached": [
+    {
+     "by": null,
+     "type": "address"
+    }
+   ],
+   "refused": [],
+   "routes": [
+    {
+     "caveats": [
+      "asset_to_accounts: needs a window with both ends set"
+     ],
+     "costs": [],
+     "free": true,
+     "goals": [
+      "type:account"
+     ],
+     "hop_count": 2,
+     "hops": [
+      {
+       "confirmed": true,
+       "empty_means": "proven-negative",
+       "free": true,
+       "from": "address",
+       "inventory": "assets",
+       "marking": "TLP:GREEN",
+       "needs_window": false,
+       "new": [
+        "asset"
+       ],
+       "pivot": "address_to_asset",
+       "reaches": [
+        "asset"
+       ],
+       "source": "assets",
+       "title": "Asset with the address, by asset list",
+       "to": "asset",
+       "unit": "seconds",
+       "weight": 0
+      },
+      {
+       "confirmed": true,
+       "empty_means": "not-seen",
+       "free": true,
+       "from": "asset",
+       "inventory": null,
+       "marking": "TLP:GREEN",
+       "needs_window": true,
+       "new": [
+        "account"
+       ],
+       "pivot": "asset_to_accounts",
+       "reaches": [
+        "account"
+       ],
+       "source": "signins",
+       "title": "Accounts that signed in to the asset",
+       "to": "account",
+       "unit": "seconds",
+       "weight": 0
+      }
+     ],
+     "id": "address_to_asset>asset_to_accounts",
+     "needs_window": true,
+     "proof": {
+      "empty": "not-seen",
+      "inventory": null,
+      "line": "an empty answer means not seen (not proof of absence)"
+     },
+     "reaches": [
+      "account",
+      "asset"
+     ],
+     "weight": 0
+    }
+   ],
+   "sort": "hops",
+   "starts": [
+    {
+     "type": "address",
+     "values": []
+    }
+   ],
+   "steps": 28,
+   "taken": []
+  },
+  "ok": true
+ },
+ "library": "path",
+ "ok": true,
+ "schema": "library-answer/1"
+}

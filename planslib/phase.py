@@ -766,13 +766,15 @@ class Builder:
     def order_goal(self, steps):
         pref = self.order_pref or list(LOOP)
 
+        refs = {s.id: (s.token, s.ref.split(":", 1)[1]) for s in steps if s.ref}
+        for s in steps:
+            s.waits_for = sorted(o.id for o in steps if o is not s and o.ref and (o.token, o.ref.split(":", 1)[1]) in self.waits.get(refs.get(s.id), set()))
+        waited = {w for s in steps for w in s.waits_for}
+
         def base(s):
             idx = pref.index(s.token) if s.token in pref else len(pref) + (1 if s.token == EVAL else 0)
-            return (idx, s.token or "", number_of(s.id), s.id)
+            return (0 if s.id in waited else 1, idx, s.token or "", number_of(s.id), s.id)      # what a later step waits for comes first
         todo, out, placed = sorted(steps, key=base), [], set()
-        refs = {s.id: (s.token, s.ref.split(":", 1)[1]) for s in steps if s.ref}
-        for s in todo:
-            s.waits_for = sorted(o.id for o in todo if o is not s and o.ref and (o.token, o.ref.split(":", 1)[1]) in self.waits.get(refs.get(s.id), set()))
         while todo:
             pick = next((s for s in todo if all(w in placed or w not in {t.id for t in todo} for w in s.waits_for)), None)
             if pick is None:
@@ -859,11 +861,11 @@ class Builder:
             shown.append({"label": phasedoc.FROM_LABEL, "text": s.inc_from.name})
         if s.deferred is None:
             if s.token == EVAL:
-                because = f"hand it to {name} next: {gid} has a measure to record"
+                because = f"hand it to {name} next, if no outcome beside it says done: {gid} has a measure to record"
             elif s.inc_from is not None and s.frozen_measure is None and not s.title:
-                because = f"hand it to {name} next: taken in from {s.inc_from.name}"
+                because = f"hand it to {name} next, if no outcome beside it says done: taken in from {s.inc_from.name}"
             else:
-                because = f"hand it to {name} next: {gid} concerns {s.ref}, and the {s.token} catalogue holds it"
+                because = f"hand it to {name} next, if no outcome beside it says done: {gid} concerns {s.ref}, and the {s.token} catalogue holds it"
         concerns = sorted(set(([s.ref] if s.ref else []) + s.words))
         measure = goal.measure if s.token == EVAL and goal.measure else s.frozen_measure if s.token == EVAL else None
         return phasedoc.new_item(s.id, STEP, clip(text, 380), rests_on=rests, detail=s.key, group=group, carried=True, shown=shown,
@@ -1206,7 +1208,8 @@ class Builder:
         if self.goals_input is None:
             return "No GOALS document was handed in: hand it in, with the catalogues of the libraries its goals name, and a plan can be made."
         ready = [i for i in live if i.get("recommended")]
-        done = [i for i in live if any(b["label"] == "Outcome" and b["text"].split(":", 1)[0] == "done" for b in i.get("beside", []))]
+        latest = lambda i: ([b for b in i.get("beside", []) if b["label"] == "Outcome"] or [{"text": ""}])[-1]["text"].split(":", 1)[0]
+        done = [i for i in live if latest(i) == "done"]
         waits = len([g for g in self.ctx.gaps.values() if g["for"] == "person"]) + len(self.proposed)
         return (f"{plural(len(live), 'step')} toward {plural(len(self.goals), 'goal')}: {len(ready)} to hand on, {len(live) - len(ready)} deferred, "
                 f"{len(done)} already done by record; {waits} {'waits' if waits == 1 else 'wait'} for a person.")

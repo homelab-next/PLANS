@@ -1,0 +1,11 @@
+schema = "phase-outcome/1"
+id = "out-record-partly"
+result = "partly"
+what = "The weekly check was made once."
+by = "person:a.rivera"
+made_at = "2026-12-15T11:00:00Z"
+
+[item]
+library = "plans"
+id = "STEP-0002"
+sha256 = "6695f4d658b9b101bc5d31e835a87e695aa15c7ed47facd52c93ffa20280df6c"

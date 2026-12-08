@@ -1,0 +1,91 @@
+{
+ "content_sha256": "291f27aa4332ef34d611bb2676e5acbec6fcf2798bfa233208cbf8a6b040bdf6",
+ "items": [
+  {
+   "action_effect": "read-only",
+   "id": "T1003.001",
+   "kind": "plan",
+   "plan_sha256": "8a2f26ce7ed24ef41c728552c686901eb5ce88e4b4fa2c9bd7f5354e5b44d5f1",
+   "sections": [
+    "summary",
+    "detection",
+    "mitigations",
+    "hypothesis",
+    "evidence",
+    "steps",
+    "benign",
+    "disposition",
+    "next",
+    "blind",
+    "evasion",
+    "lol",
+    "rules",
+    "sources"
+   ],
+   "sha256": "566df36aaa2f4e6c69781ae6bb2f76e480d56a631ef16c1abf111df03c7622ca",
+   "status": {
+    "windows": "reviewed"
+   },
+   "title": "LSASS Memory"
+  },
+  {
+   "action_effect": "read-only",
+   "id": "T1053",
+   "kind": "plan",
+   "plan_sha256": "c3a1e1f2acca807cb51853a576b45d97cca445c717ce727b6d01b5a5f6a63a51",
+   "sections": [
+    "summary",
+    "detection",
+    "mitigations",
+    "hypothesis",
+    "steps",
+    "benign",
+    "disposition",
+    "next",
+    "blind",
+    "lol",
+    "rules"
+   ],
+   "sha256": "d5a5fd21041970652510c2660800c5f0b14611cdd6888091961568357fe9513c",
+   "status": {
+    "containers": "reviewed",
+    "esxi": "reviewed",
+    "linux": "reviewed",
+    "macos": "reviewed",
+    "network devices": "not-covered",
+    "windows": "reviewed"
+   },
+   "title": "Scheduled Task/Job"
+  },
+  {
+   "action_effect": "read-only",
+   "id": "T1053.005",
+   "kind": "plan",
+   "plan_sha256": "2ab9048aee6e26a8cc3bf4f07298837237895fdedd211fc56580a5b98012972f",
+   "sections": [
+    "summary",
+    "detection",
+    "mitigations",
+    "hypothesis",
+    "evidence",
+    "steps",
+    "benign",
+    "disposition",
+    "next",
+    "blind",
+    "evasion",
+    "lol",
+    "rules"
+   ],
+   "sha256": "2ce45e2529b30c8533012803bf47de836be974b7d7e6b125e853d4a7b4cb272a",
+   "status": {
+    "windows": "reviewed"
+   },
+   "title": "Scheduled Task"
+  }
+ ],
+ "library": "hunt",
+ "schema": "library-catalogue/1",
+ "version": "0.1.0",
+ "vocab": {}
+}

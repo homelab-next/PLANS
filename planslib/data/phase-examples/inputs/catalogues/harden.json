@@ -1,0 +1,55 @@
+{
+ "content_sha256": "e94f807e6d5e502c16c7e5d4536ddd0f057a6b54481f3fa9e91fd8976359d61a",
+ "items": [
+  {
+   "action_effect": "changes",
+   "id": "M1018",
+   "kind": "measure",
+   "sections": [
+    "mitre",
+    "techniques"
+   ],
+   "sha256": "aaca2b4e9bd465d755b54d192fd5cf2ea7956b1cdff9e7cd9d8ac74362ef6287",
+   "status": {
+    "containers": "skeleton",
+    "esxi": "skeleton",
+    "iaas": "skeleton",
+    "identity provider": "skeleton",
+    "linux": "skeleton",
+    "macos": "skeleton",
+    "network devices": "skeleton",
+    "office suite": "skeleton",
+    "saas": "skeleton",
+    "windows": "skeleton"
+   },
+   "title": "User Account Management"
+  },
+  {
+   "action_effect": "changes",
+   "id": "M1026",
+   "kind": "measure",
+   "sections": [
+    "mitre",
+    "techniques"
+   ],
+   "sha256": "bc82efbef6bb3d84cc881507bb3df75a130d509e9cd9fded6568bf7929d09e13",
+   "status": {
+    "containers": "skeleton",
+    "esxi": "skeleton",
+    "iaas": "skeleton",
+    "identity provider": "skeleton",
+    "linux": "skeleton",
+    "macos": "skeleton",
+    "network devices": "skeleton",
+    "office suite": "skeleton",
+    "saas": "skeleton",
+    "windows": "skeleton"
+   },
+   "title": "Privileged Account Management"
+  }
+ ],
+ "library": "harden",
+ "schema": "library-catalogue/1",
+ "version": "0.1.0",
+ "vocab": {}
+}

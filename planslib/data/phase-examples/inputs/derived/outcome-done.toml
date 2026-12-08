@@ -1,0 +1,10 @@
+schema = "phase-outcome/1"
+id = "out-hunt-done"
+result = "done"
+by = "person:a.rivera"
+made_at = "2026-12-15T10:00:00Z"
+
+[item]
+library = "plans"
+id = "STEP-0001"
+sha256 = "03e2fb05ef9c0144aff3eb4c85f3259d9be9a8e7c741ce49edb8c7f09b77c404"
