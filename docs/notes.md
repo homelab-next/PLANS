@@ -346,3 +346,20 @@ Everything about `asks: change` lessons is as built: an accept applies, a reject
 
 The spine code is held byte-equal to HUB's; `registry.toml` is a consistent part of HUB's (every entry it holds equals HUB's, HUB may hold more); `contract-17.md` equals HUB's while both report the same `part17_revision` and `part17_patch`.
 No other HUB document is copied: see HUB's `docs/adopting.md`, section 10 "What a library pins, and what it does not".
+
+## Following revision 6 (delegated decisions), version 0.2.0
+
+PLANS follows part 17 revision 6, patch 0 (`part17_revision: 6`, `part17_patch: 0`, `phase.decisions: "delegable"`): the seven spine files, `registry.toml` and
+`contract-17.md` are HUB's again (the import lines were already HUB's). What changed in the library: every decision read goes through `Builder.counted`, which is
+`records.counts(decision, {library, kind, change}, inputs)` and nothing else; the `read` row of one that counts under an entry carries `under`; the `changes` row
+cites the decision and has the lesson and `{record, <list>, <entry>}` in `also`; a list and a level are marked used, never `unused`; `Builder.same_item` puts the
+`Also about this item` rows and the one gap. Choices made where the text left room: (1) the kind a lesson's decision is asked about is the kind of the row the
+lesson is (a prerequisite is a `limit`), the same as HUB's independent checker reads it, although the worked example of HUB's `adopting.md` section 11 says
+`step`; (2) the item a row concerns for the same-item rule is the step its wording names, else its `concerns` entry `plans:<ID>`, else its `About` row (LEARN's real
+retire proposal has only the `About` row); (3) only rows from lessons count for the rule, not a limit taken from the owner's words by a `phase-proposal/1`;
+(4) a decision whose `as_role` is no token is not whole: PLANS lists it `unused` with `fault: true` and HUB's independent checker expects `fault: false` and a
+`read` row, so the one test of that case does not use the checker. A document made with no list is byte-identical to what 0.1.0 wrote except the version in its
+header and the hashes that follow from it; the one other difference is the reason word under `unused` for a model's decision (the rule's: `no list of authorized actions was handed in`).
+The kit passes all its rules; `a-saved-answer-replays-exactly` is `not run` without `--ask` words, `a-view-is-not-a-case-document` has no view, and
+`rows-about-the-same-item-are-named-beside-each-other` finds no two rows with an `item` (PLANS's rows are new items) and passes with its note. Tests: 11 new in
+`tests/test_phase_rev6.py`.
