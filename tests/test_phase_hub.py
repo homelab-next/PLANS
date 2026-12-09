@@ -167,10 +167,9 @@ class Kit(unittest.TestCase):
         self.assertTrue(rule.ok, rule)
 
 
-    def test_a_route_beside_a_step_for_an_answer_asked_for_is_what_the_independent_checker_accepts_and_hubs_phasedoc_check_does_not_know(self):
-        """D9 says both checkers accept a `beside` row that names an answer asked for directly. The independent checker does (`answer_rows`);
-        HUB's own `phasedoc.check` has no such exception, so the kit rule `checkers-agree` cannot pass for a module that asks and lays the route
-        beside a step. PLANS keeps the rows (D9: the same `beside` rows either way); this holds the one disagreement to exactly that."""
+    def test_a_route_beside_a_step_for_an_answer_asked_for_is_accepted_by_both_checkers(self):
+        """D9 says both checkers accept a `beside` row that names an answer asked for directly. Before HUB's 4.1 (E1) only the independent checker
+        did; now HUB's own `phasedoc.check` does too, so the kit rule `checkers-agree` passes for a module that asks and lays the route beside a step."""
         lint = k.hub_lint()
         if lint is None:
             self.skipTest("HUB is not beside this repository")
@@ -187,8 +186,7 @@ class Kit(unittest.TestCase):
         doc = out / "PLANS_20261214T090000Z.md"
         reg = REPO / "planslib" / "spine" / "data" / "registry.toml"
         self.assertEqual(lint.check_with_inputs(str(doc), [str(g), str(cat)], str(reg))[0], [])
-        mine = hub_phasedoc.check(str(doc), [str(g), str(cat)], registry=None)[0]
-        self.assertEqual(sorted({m.split(" has a beside row")[1] for m in mine}), [" whose input was never handed in"])
+        self.assertEqual(hub_phasedoc.check(str(doc), [str(g), str(cat)], registry=None)[0], [])
         saved = out / "PLANS_20261214T090000Z.answer-ASK-path-account.json"
         self.assertEqual(lint.check_with_inputs(str(doc), [str(g), str(cat), str(saved)], str(reg))[0], [])         # handed in, both are content
         self.assertEqual(hub_phasedoc.check(str(doc), [str(g), str(cat), str(saved)], registry=None)[0], [])
@@ -205,13 +203,16 @@ class Registry(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual([n for n in notes if "screen" not in n], [])        # no kind or schema the registry lacks; the length is only ever reported
 
-    def test_describe_says_part_17_revision_4_and_what_17_7_asks_for_phase(self):
+    def test_describe_says_part_17_revision_5_patch_1_and_what_17_7_asks_for_phase(self):
         said = describe.build()
-        self.assertEqual(said["part17_revision"], 4)
+        self.assertEqual((said["part17_revision"], said["part17_patch"]), (5, 1))
         phase = said["phase"]
         self.assertEqual(phase["supersede"], {"option": "--supersede"})
         self.assertEqual(phase["siblings"], ["path"])
         self.assertEqual(phase["item_kinds"], ["step", "collection", "limit"])
+        self.assertEqual(phase["kinds"], [{"kind": "step", "acts": True}, {"kind": "collection", "acts": True}, {"kind": "limit", "acts": False}])
+        for row in phase["kinds"]:                                      # the flags are HUB's registry's own
+            self.assertEqual(row["acts"], phasereg.default().acts("plans", row["kind"]))
         lint = k.hub_lint()
         if lint is not None:
             from hublib import describe as hub_describe

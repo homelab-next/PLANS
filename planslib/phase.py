@@ -38,13 +38,21 @@ HEADING_CAP = phasedoc.GROUP_CAP
 LIMITS_HEADING = "Limits in force"
 QUESTION_ID = "ASK-path-{type}"
 CAP_WORDS = "At most {n} steps of a goal are planned at a time; the rest wait."
-DONE_LANE = "Already done by record"                     # D6: where a step is listed when the latest record about it says done
+DONE_LANE = "Already done by record"                     # D6, E6: where a step is listed when the latest record about it says done or done-differently
+NA_LANE = "Not applicable by record"                     # E6: and where it is when the latest record says not-applicable: no work is owed
+LANE_OF = {"done": DONE_LANE, "done-differently": DONE_LANE, "not-applicable": NA_LANE}      # `partly` and `not-done`: work remains, no lane
 NO_GOAL_HEADING = "Not aligned to a goal"
 NO_TASK = "no task names it"
 NO_ROLE_GAP = "hand in the Strat2Task document to see which role does each step"
+BAD_CATALOGUE = "a catalogue whose hash is not the hash of its content, or that holds no library or no items: it is not used"
 HAND = "hand-written"
+LESSON_FROM = "lesson"
 TASK_ID = re.compile(r"T-[0-9]{2,}")
 PLAN_ID = re.compile(r"PLN-[0-9]{4,}")
+LESSON = "lesson:"                                     # the detail of an item that came from a lesson addressed to this module (E1)
+WAIT_WORDS = re.compile(r"Add to the prerequisites of ([^\s:]+): (.+)", re.S)       # what LEARN writes for an issue of kind `missing`
+BEFORE_WORDS = re.compile(r"Plan first, before ([^\s:]+): (.+)", re.S)              # ... for an issue of kind `blocked`
+STEP_REF = re.compile(r"STEP-[0-9]{4,}")
 OWNER = "owner:"                                       # the detail of a limit that came from a line of the owner's text
 
 
@@ -301,7 +309,7 @@ class Snap:
 
     def __init__(self, inp, ctx):
         value = inp.value
-        self.input, self.ok, self.items, self.dupes = inp, False, {}, set()
+        self.input, self.ok, self.items, self.dupes, self.why = inp, False, {}, set(), None
         library = value.get("library")
         self.library = library_of(library) or library if isinstance(library, str) else None
         body = {k: v for k, v in value.items() if k not in ("content_sha256", "taken")}
@@ -311,7 +319,7 @@ class Snap:
             right = False
         rows = value.get("items")
         if not (isinstance(self.library, str) and PLAIN.fullmatch(self.library) and isinstance(rows, list) and right):
-            ctx.skip(inp, "a catalogue whose hash is not the hash of its content, or that holds no library or no items: it is not used", True)
+            self.why = BAD_CATALOGUE
             return
         seen = {}
         for row in rows:
@@ -338,6 +346,7 @@ class Spec:
         self.beside, self.words = [], []
         self.roles_known = False
         self.links = []
+        self.lane = self.lesson = self.before = self.fixed_id = None
         self.hand = self.rejected = self.released_from = None
         self.hand_fields = {}
         self.extra_causes = []
@@ -369,6 +378,8 @@ class Builder:
         self.kept_owner, self.owner_rested, self.twice = [], set(), set()
         self.items_old = {}
         self.proposed = {}
+        self.lesson_waits, self.lesson_applied, self.lesson_consumed, self.lessons, self.lesson_pending = {}, {}, set(), [], {}
+        self.lesson_why = {}                     # a step -> what changed its order because of a lesson
         self.names = {"incorporate": [], "supersede": None}
 
     # -- modes
@@ -428,12 +439,14 @@ class Builder:
             for item in s2t[0][1].get("items", []):
                 if isinstance(item, dict) and item.get("kind") == "task" and item.get("state") == "current" and isinstance(item.get("id"), str):
                     self.tasks[item["id"]] = item
-        self.snaps, held = {}, {}
+        self.snaps, held, self.bad_snaps = {}, {}, {}
         for inp in self.loaded._all():
             if inp.kind == "catalogue":
                 snap = Snap(inp, ctx)
                 if snap.ok:
                     held.setdefault(snap.library, []).append(snap)
+                else:
+                    self.bad_snaps[inp.sha256] = inp
         for library, many in held.items():
             if len(many) > 1:
                 for snap in many:
@@ -526,7 +539,9 @@ class Builder:
                 if (token, ident) in self.exclude:
                     continue
                 if snap is None:
-                    ctx.gap(f"GAP-nocat-{token}", f"no catalogue of {token} was handed in",
+                    bad = [i for i in self.bad_snaps.values() if library_of(i.value.get("library")) in (None, token)] if self.bad_snaps else []
+                    ctx.gap(f"GAP-nocat-{token}", f"no catalogue of {token} was handed in" if not bad else
+                            f"the catalogue of {token} that was handed in cannot be used: its hash is not the hash of its content, or it holds no items",
                             f"hand in the catalogue snapshot of {token} (its `catalogue --json`)", "hub")
                     continue
                 self.used.add(snap.input.sha256)
@@ -855,7 +870,7 @@ class Builder:
                 why = None
                 if gid not in self.goals:
                     why = "serves-no-goal"
-                elif any(r["item"]["id"] == item["id"] and r["item"].get("sha256") == item.get("sha256") and r["result"] == "done"
+                elif any(r["item"]["id"] == item["id"] and r["item"].get("sha256") == item.get("sha256") and r["result"] in LANE_OF
                          for _, _, _, r in self.outs):
                     why = "done-by-record"
                 elif token and token not in ("measure", "item") and token in self.snaps and key.split(":", 1)[1] not in self.snaps[token].items:
@@ -947,6 +962,8 @@ class Builder:
         for spec in sorted(specs, key=lambda s: (s.kind, s.goal or "", s.key)):
             k = (spec.goal if spec.kind != LIMIT else None, spec.key)
             spec.old_id = index.pop(k, None)
+            if spec.fixed_id:
+                spec.old_id = spec.fixed_id              # a lesson's item keeps the ID its proposal had
             was = rejected.get(k) if spec.old_id is None and spec.kind == STEP else None
             if was is not None and was["id"] not in self.released and was["text"] == self.step_text(spec):
                 spec.rejected, spec.old_id = was, was["id"]               # a step a person rejected stays rejected, under its own ID
@@ -971,8 +988,11 @@ class Builder:
         pref = self.order_pref or list(LOOP)
 
         refs = {s.id: (s.token, s.ref.split(":", 1)[1]) for s in steps if s.ref}
+        ids = {s.id for s in steps}
         for s in steps:
-            s.waits_for = sorted(o.id for o in steps if o is not s and o.ref and (o.token, o.ref.split(":", 1)[1]) in self.waits.get(refs.get(s.id), set()))
+            s.waits_for = sorted({o.id for o in steps if o is not s and o.ref and (o.token, o.ref.split(":", 1)[1]) in self.waits.get(refs.get(s.id), set())}
+                                 | {o.id for o in steps if o.before == s.id}                          # a step a lesson plans first, before this one
+                                 | {w for w in self.lesson_waits.get(s.id, ()) if w in ids and w != s.id})   # a prerequisite a lesson added
         waited = {w for s in steps for w in s.waits_for}
 
         def base(s):
@@ -1003,7 +1023,8 @@ class Builder:
         for gid in sorted(by_goal, key=lambda g: (g is None, -scores[g].score, g or "")):
             steps = self.order_goal(by_goal[gid])
             for s in steps:
-                s.done = (s.latest == "done") if s.latest is not None else self.old_done(s)
+                s.lane = LANE_OF.get(s.latest) if s.latest is not None else self.old_lane(s)
+                s.done = s.lane is not None
             running = [s for s in steps if not s.done]
             for n, s in enumerate(running):
                 s.deferred = cap_spec if self.cap is not None and n >= self.cap else None
@@ -1016,7 +1037,8 @@ class Builder:
                 loop = f"; {'mini-loop ' + str(loop_index(s.token) + 1) + ' of 4' if s.token in LOOP else 'after the mini-loop'}"
                 after = f"; after {', '.join(s.waits_for)}" if s.waits_for else ""
                 s.order_text = arith + loop + after
-                s.because_of("shown:Order", *limit_causes, *crit)
+                s.because_of("shown:Order", *limit_causes, *crit, *self.lesson_why.get(s.id, ()),
+                             *(c for o in steps if o.before == s.id for c in self.lesson_pending.get(o.key, ())))
                 freed = [o.latest_cause for o in steps if o.done and o.latest_cause]
                 s.because_of("shown:Deferred by", *limit_causes, *freed)
                 s.because_of("recommended", *limit_causes, *freed)
@@ -1039,10 +1061,11 @@ class Builder:
             return any(r.get("label") == "Deferred by" for r in old.get("shown", []))
         return self.cap is not None and position >= self.cap
 
-    def old_done(self, spec):
+    def old_lane(self, spec):
+        """The lane the latest outcome of an earlier document put the step in, when no outcome is handed in again about it."""
         old = self.old_items.get(spec.old_id) if getattr(spec, "old_id", None) else None
         rows = [r for r in (old or {}).get("beside", []) if r.get("label") == "Outcome"]
-        return bool(rows) and rows[-1]["text"].split(":", 1)[0] == "done"
+        return LANE_OF.get(rows[-1]["text"].split(":", 1)[0]) if rows else None
 
     # -- items
     def step_text(self, s):
@@ -1066,7 +1089,7 @@ class Builder:
     def make_item(self, s):
         rests = [dict(r) for r, _ in s.rests]
         if s.kind == LIMIT:
-            return phasedoc.new_item(s.id, LIMIT, s.limit_text, rests_on=[{"input": s.limit_input.sha256, "id": s.limit_rec["id"]}], detail=s.key,
+            return phasedoc.new_item(s.id, LIMIT, s.limit_text, rests_on=rests if s.limit_input is None else [{"input": s.limit_input.sha256, "id": s.limit_rec["id"]}], detail=s.key,
                                      group=LIMITS_HEADING, carried=True)
         gid = s.goal
         goal = self.goals.get(gid)
@@ -1089,9 +1112,14 @@ class Builder:
             shown.append({"label": phasedoc.FROM_LABEL, "text": s.inc_from.name})
         elif s.hand is not None:
             shown.append({"label": phasedoc.FROM_LABEL, "text": HAND})
+        elif s.lesson is not None:
+            shown.append({"label": phasedoc.FROM_LABEL, "text": LESSON_FROM})
         if s.deferred is None:
             where = self.why_goal(s)
-            if s.hand is not None:
+            if s.lesson is not None:
+                because = (f"do it next, if no outcome beside it says done: a person took the lesson {s.lesson[1]['id']} of {s.lesson[0].name}, which asks "
+                           f"for it before {s.before}")
+            elif s.hand is not None:
                 because = (f"do it next, if no outcome beside it says done: written by hand, and it aligns to {where}" if where
                            else "do it next, if no outcome beside it says done: written by hand, and it aligns to no goal of this document")
             elif s.token == EVAL:
@@ -1100,7 +1128,7 @@ class Builder:
                 because = f"hand it to {name} next, if no outcome beside it says done: taken in from {s.inc_from.name}"
             else:
                 because = f"hand it to {name} next, if no outcome beside it says done: {where} concerns {s.ref}, and the {s.token} catalogue holds it"
-        concerns = sorted(set(([s.ref] if s.ref else []) + s.words + list(s.links)))
+        concerns = sorted(set(([s.ref] if s.ref else []) + s.words + list(s.links) + ([f"{TOKEN}:{s.before}"] if s.before else [])))
         measure = goal.measure if s.token == EVAL and goal and goal.measure else s.frozen_measure if s.token == EVAL else None
         return phasedoc.new_item(s.id, STEP, self.step_text(s), rests_on=rests, detail=s.key, group=group, carried=True, shown=shown,
                                  recommended=s.deferred is None, because=because if s.deferred is None else None, measure=measure,
@@ -1219,7 +1247,9 @@ class Builder:
                 spec.because_of("detail", record_cause(inp, rec))
                 self.specs.append(spec)
         self.read_released()
+        self.lessons_early()
         self.assign_ids(self.specs)
+        self.lesson_applied = {s.id: self.lesson_pending[s.key] for s in self.specs if s.key in self.lesson_pending and s.id}
         # a step a person rejected stays rejected: it is not planned, ranked or counted for a cap, and its goal still naming it is said
         self.rejected_again = [s for s in self.specs if s.rejected is not None]
         self.specs = [s for s in self.specs if s.rejected is None]
@@ -1228,7 +1258,7 @@ class Builder:
         if self.superseded:
             done = {}
             for _, _, inp, rec in self.outs:
-                if rec["result"] == "done":
+                if rec["result"] in LANE_OF:
                     done[(rec["item"]["id"], rec["item"].get("sha256"))] = (inp, rec)
             for s in list(self.specs):
                 old = self.old_items.get(s.old_id) if s.old_id else None
@@ -1256,7 +1286,9 @@ class Builder:
             for sid, oi in sorted(self.old_items.items()):
                 if sid in fresh:
                     item = final[sid]
-                    if oi.get("state") == "retired":
+                    if sid in self.lesson_applied:
+                        causes[sid] = self.lesson_applied[sid]
+                    elif oi.get("state") == "retired":
                         final[sid] = oi
                     elif item["sha256"] != oi["sha256"]:
                         why = self.explain(oi, item, fresh[sid][0])
@@ -1273,7 +1305,7 @@ class Builder:
                 if oi.get("state") == "retired":
                     final[sid] = oi
                     continue
-                if str(oi.get("detail", "")).startswith(("proposal:", OWNER)):
+                if str(oi.get("detail", "")).startswith(("proposal:", OWNER, LESSON)):
                     continue
                 gone = self.retire_cause(oi)
                 if gone is not None:
@@ -1288,7 +1320,9 @@ class Builder:
                     final[sid] = keep
                     kept.append(sid)
         for sid, (s, item) in fresh.items():
-            if sid not in self.old_items or not self.revised:
+            if sid in self.lesson_applied:
+                causes[sid] = self.lesson_applied[sid]
+            elif sid not in self.old_items or not self.revised:
                 causes.setdefault(sid, self.sort_causes([c for _, c in s.rests if c]
                                                         + (s.src.get("text", []) if s.kind == COLLECTION else [])))
             if s.released_from and s.released_from in self.decided_again:
@@ -1303,7 +1337,7 @@ class Builder:
                        "catalogue) does.", "whether a rejected step is still wanted")
         self.owner_limits(final, causes)
         kept += self.kept_owner
-        self.proposals(final, causes)
+        self.lessons_late(final, causes)
         self.decide(final, causes)
         self.lanes(final, fresh)
         self.final, self.causes, self.kept, self.order_ids = final, causes, kept, order_ids
@@ -1311,15 +1345,16 @@ class Builder:
         return self.data()
 
     def lanes(self, final, fresh):
-        """D6: a step whose latest record says done is listed under `Already done by record`; the lane is not in the hash, so the item is
-        as it was, and the record is named in its `beside`. A step not derived now keeps the lane it had."""
-        done = {sid for sid, (s, _) in fresh.items() if s.done}
+        """D6, E6: a step whose latest record says `done` or `done-differently` is listed under `Already done by record` (what differed is in
+        its `beside`), and one that says `not-applicable` under `Not applicable by record`; `partly` and `not-done` stay planned. The lane is
+        not in the hash, so the item is as it was, and the record is named in its `beside`. A step not derived now keeps the lane it had."""
+        lane = {sid: s.lane for sid, (s, _) in fresh.items() if s.lane}
         for sid, item in final.items():
             if item["kind"] != STEP or item["state"] == "retired":
                 item.pop("lane", None)
             elif item["state"] == "current" and sid in fresh:
-                if sid in done:
-                    item["lane"] = DONE_LANE
+                if sid in lane:
+                    item["lane"] = lane[sid]
                 else:
                     item.pop("lane", None)
 
@@ -1413,42 +1448,247 @@ class Builder:
             ctx.assume("ASM-owner-limits", "A limit written in the owner's own words is shown, not applied: only a plans-limits/1 record changes the cap, "
                        "the order, the waits or the ranking of goals.", "whether a limit in the owner's words was meant to change the plan")
 
-    # -- lessons and decisions
-    def proposals(self, final, causes):
-        """A proposal of LEARN addressed to plans is a proposed step: it waits for a person; nothing is applied from it."""
+    # -- lessons: an item of a handed-in document that is `for` this module (E1)
+    def how_to_apply(self, it):
+        """(how, the step it names, the words) for a lesson this module knows how to apply, else (None, None, None). LEARN writes a proposal
+        as one of its fixed wordings; two are applied: `Add to the prerequisites of <step>: <what>` (a limit: the step waits for <what>) and
+        `Plan first, before <step>: <what>` (a new step, ordered before that one). Anything else, `Reword <step>` included, is a person's to
+        edit in the input: the step's words come from the catalogue."""
+        text = it.get("text") if isinstance(it.get("text"), str) else ""
+        for how, words in (("wait", WAIT_WORDS), ("before", BEFORE_WORDS)):
+            found = words.fullmatch(text) if it.get("kind") == "proposal" else None
+            if not found:
+                continue
+            step = self.old_items.get(found.group(1))
+            if step is None or step["kind"] != STEP or step.get("state") != "current":
+                return None, None, None
+            if how == "before" and goal_of(step) not in self.goals:
+                return None, None, None
+            return how, found.group(1), found.group(2)
+        return None, None, None
+
+    def lessons_early(self):
+        """Read every item addressed to this module, whatever its state, and a person's decision about it. What a decision applies and that
+        becomes a step or a limit is made a spec here (it is ranked and numbered with the rest); the rest is made in `lessons_late`."""
+        ctx, reg = self.ctx, phasereg.default()
+        found = list(phasedoc._lessons_for(TOKEN, list(self.loaded._all()), reg))
+        for inp in self.loaded._all():                  # a document before revision 4 names the module in a shown label, not in `for`
+            if inp.kind == "document" and isinstance(inp.value, dict) and library_of(inp.value.get("library")) not in (None, TOKEN):
+                items = [i for i in inp.value.get("items", []) if isinstance(i, dict)]
+                if not any("for" in i for i in items):
+                    for i in items:
+                        shown = {r.get("label"): r.get("text") for r in i.get("shown", []) if isinstance(r, dict)} if isinstance(i.get("shown"), list) else {}
+                        if i.get("kind") == "proposal" and i.get("state") != "retired" and library_of(shown.get("For")) == TOKEN:
+                            found.append((inp, i, library_of(inp.value["library"])))
+        old_lessons = {i["detail"]: i for i in self.old_items.values() if isinstance(i.get("detail"), str) and i["detail"].startswith(LESSON)}
+        groups = {}
+        for inp, it, lib in found:
+            if isinstance(it.get("id"), str) and isinstance(it.get("sha256"), str) and isinstance(it.get("text"), str):
+                groups.setdefault(f"{LESSON}{lib}:{it['id']}:{it['sha256'][:12]}", []).append((inp, it, lib))
+        self.lesson_rows, self.lesson_keys, held = {}, set(groups), set()
+        for key in sorted(groups):
+            copies = sorted(groups[key], key=lambda c: (str(c[0].value.get("made_at")), c[0].sha256), reverse=True)    # the newest document says its state
+            inp, it, lib = copies[0]
+            for c_inp, c_it, _ in copies:
+                self.used.add(c_inp.sha256)
+                held.add(c_inp.sha256)
+            old = old_lessons.get(key)
+            how, step, what = self.how_to_apply(it)
+            lesson = {"key": key, "inp": inp, "it": it, "lib": lib, "old": old, "how": how, "step": step, "what": what, "copies": copies,
+                      "st": old["state"] if old else "withdrawn" if it.get("state") == "retired" else "proposed",
+                      "msg": False, "done": None, "by": None, "text": None}
+            lesson["text"] = (f"{step} waits for: {what}" if how == "wait" else it["text"]) if how else it["text"]
+            lesson["text"] = ctx.text(lesson["text"], inp.name, 300)
+            self.lessons.append(lesson)
+        by_lesson, by_own = {}, {}
+        for lesson in self.lessons:
+            by_lesson.setdefault((lesson["lib"], lesson["it"]["id"]), []).append(lesson)
+            if lesson["old"] is not None:
+                by_own[lesson["old"]["id"]] = lesson
+        twice = {}
+        for schema in (records.PROPOSAL, records.DECISION):
+            for dinp, rec in self.loaded.records(schema):
+                if isinstance(rec.get("id"), str):
+                    twice.setdefault(rec["id"], set()).add(dinp.sha256)
+        twice = {i for i, shas in twice.items() if len(shas) > 1}
+        queue = {}
+        for dinp, rec in sorted(self.loaded.records(records.DECISION), key=lambda p: (p[1].get("made_at") or "", p[0].sha256)):
+            if records.problems(rec, reg):
+                continue                                 # `decide` says it is not whole
+            about = rec["about"]
+            lib = library_of(about["library"])
+            mark = {"kind": "decision", "input": dinp.sha256, "id": rec["id"]}
+            if rec["id"] in twice and ((lib, about["item"]) in by_lesson or (lib == TOKEN and about["item"] in by_own)):
+                self.lesson_consumed.add(dinp.sha256)    # its ID is also another record's: neither is used (said by `decide`)
+            elif lib is not None and lib != TOKEN and (lib, about["item"]) in by_lesson:
+                self.lesson_consumed.add(dinp.sha256)
+                mine = [l for l in by_lesson[(lib, about["item"])] if l["it"]["sha256"] == about["item_sha256"]]
+                if not mine:
+                    ctx.read.append({**mark, "effect": "stale"})
+                else:
+                    queue.setdefault(mine[0]["key"], []).append((dinp, rec))
+            elif lib == TOKEN and about["item"] in by_own:
+                lesson = by_own[about["item"]]
+                self.lesson_consumed.add(dinp.sha256)
+                if about["item_sha256"] != lesson["old"]["sha256"] and about.get("proposal") != about["item"]:
+                    ctx.read.append({**mark, "effect": "stale"})
+                else:
+                    queue.setdefault(lesson["key"], []).append((dinp, rec))
+        for lesson in self.lessons:
+            for dinp, rec in queue.get(lesson["key"], []):
+                self.apply_decision(lesson, dinp, rec)
+        # a lesson that is applied is a step or a limit of its own, made with the rest
+        for lesson in self.lessons:
+            effect = {"applied": "applied", "rejected": "rejected"}.get(lesson["done"]) or {"proposed": "proposed", "current": "nothing-to-change",
+                                                                                              "retired": "rejected", "withdrawn": "nothing-to-change"}[lesson["st"]]
+            if lesson["msg"] and lesson["st"] == "proposed":
+                effect = "nothing-to-change"             # accepted, and this module cannot do it: the row waits and says so
+            for c_inp, c_it, _ in lesson["copies"]:
+                ctx.read.append({"kind": "lesson", "input": c_inp.sha256, "id": c_it["id"], "effect": effect})
+            if lesson["st"] == "current" and lesson["how"]:
+                self.lesson_spec(lesson)
+        for key, item in old_lessons.items():            # a lesson applied earlier, its document not handed in again: its waits still order the steps
+            if key not in self.lesson_keys and item["state"] == "current" and item["kind"] == LIMIT:
+                self.note_wait(item["text"])
+        for inp in self.loaded._all():                   # a LEARN document that holds nothing for this module says so, once (E1 (e))
+            if inp.kind == "document" and isinstance(inp.value, dict) and library_of(inp.value.get("library")) == phasedoc.LESSON_MODULE \
+                    and inp.sha256 not in held and TOKEN != phasedoc.LESSON_MODULE:
+                self.used.add(inp.sha256)
+                ctx.read.append({"kind": "lesson", "input": inp.sha256, "id": inp.name, "effect": "none-for-this-module"})
+
+    def note_wait(self, text, why=None):
+        """`<step> waits for: <what>`: where <what> names other steps, the step is ordered after them (a wait, as a limits record's is)."""
+        found = re.fullmatch(r"(STEP-[0-9]{4,}) waits for: (.*)", text, re.S)
+        if found:
+            names = {n for n in STEP_REF.findall(found.group(2)) if n != found.group(1)}
+            if names:
+                self.lesson_waits.setdefault(found.group(1), set()).update(names)
+                if why:
+                    self.lesson_why.setdefault(found.group(1), []).extend(why)
+
+    def apply_decision(self, lesson, dinp, rec):
+        """One decision of a person about a lesson, in the order they were made (E1 (c), (d))."""
+        ctx = self.ctx
+        mark = {"kind": "decision", "input": dinp.sha256, "id": rec["id"]}
+        ok, why = records.counts(rec)
+        self.used.add(dinp.sha256)
+        if not ok:
+            ctx.skip(dinp, "counts for nothing: " + why, False)
+            ctx.read.append({**mark, "effect": "counts-for-nothing"})
+            return
+        self.used.add(dinp.sha256)
+        before, accept = lesson["st"], rec["decision"] == "accept"
+        effect = "nothing-to-change"
+        if before == "proposed":
+            if accept and lesson["how"]:
+                lesson["st"], lesson["done"] = "current", "applied"
+            elif accept:
+                lesson["msg"] = True                     # accepted, and the module cannot do it: the row stays and says so
+            else:
+                lesson["st"], lesson["done"] = "retired", "rejected"
+        elif before == "current" and not accept:
+            lesson["st"], lesson["done"] = "retired", "rejected"
+        elif before == "retired" and accept:
+            effect = "stale"
+        if lesson["st"] != before:
+            effect = "applied"
+            lesson["by"] = {**mark, "name": dinp.name}
+        ctx.read.append({**mark, "effect": effect})
+
+    def lesson_cause(self, lesson):
+        return {"kind": "lesson", "input": lesson["inp"].sha256, "id": lesson["it"]["id"], "name": lesson["inp"].name}
+
+    def lesson_spec(self, lesson):
+        """The step or the limit a lesson that is applied makes (a spec: it is numbered, ranked and ordered with the rest)."""
+        inp, it, old = lesson["inp"], lesson["it"], lesson["old"]
+        cause_row = self.lesson_cause(lesson)
+        why = lesson["by"] or cause_row                  # what an item that is applied rests on: the person's decision (a lesson only proposed is never relied on, 17.8)
+        rests = [(dict(r), None) for r in old["rests_on"] if not GOAL_ID.fullmatch(r["id"])] if old is not None and old["state"] == "current" \
+            else [({"input": why["input"], "id": why["id"]}, None)]
+        if lesson["how"] == "wait":
+            spec = Spec(LIMIT, None, lesson["key"], TOKEN)
+            spec.limit_text, spec.limit_input, spec.limit_rec = lesson["text"], None, {"id": rests[0][0]["id"]}
+            spec.rests = rests
+            for field in ("text", "rests_on", "detail"):
+                spec.because_of(field, cause_row)
+            self.note_wait(lesson["text"], lesson["by"] and [lesson["by"], cause_row])
+        else:
+            step = self.old_items[lesson["step"]]
+            gid = goal_of(step)
+            spec = Spec(STEP, gid, lesson["key"], TOKEN)
+            spec.lesson, spec.before, spec.text_override = (inp, it), lesson["step"], lesson["text"]
+            spec.rests = rests
+            spec.rest(self.goals_input, gid, upstream(self.goals_input, gid))
+            for field in ("text", "concerns", "group", "because", "rests_on", "shown:From"):
+                spec.because_of(field, cause_row)
+        spec.fixed_id = old["id"] if old else None
+        self.specs.append(spec)
+        if lesson["by"] is not None:
+            self.lesson_pending[lesson["key"]] = [lesson["by"], cause_row]       # the decision is the cause; the lesson is in `also`
+
+    def lessons_late(self, final, causes):
+        """The lessons that stay proposed or are rejected, as items and rows, and what an earlier document held about them. A proposal of
+        LEARN is a `proposed` row of this module, caused by the lesson (kind `lesson`); a person's accept applies it where it knows how."""
         held = {}
         for oid, oi in self.old_items.items():
             d = oi.get("detail")
             if self.revised and isinstance(d, str) and d.startswith("proposal:") and oi["kind"] == STEP:
                 held[d] = oi
                 final[oid] = oi
+        old_rows = {r["id"]: r for r in self.old["proposed"]} if self.revised else {}
+        for oid, oi in self.old_items.items():
+            if isinstance(oi.get("detail"), str) and oi["detail"].startswith(LESSON) and oi["detail"] not in self.lesson_keys and oid not in final:
+                final[oid] = oi                          # not handed in again is not taken back
+                if oi["state"] == "proposed" and oid in old_rows:
+                    self.proposed[oid] = old_rows[oid]
         if self.revised:
             for row in self.old["proposed"]:
                 if row["id"] in final and final[row["id"]].get("state") == "proposed":
-                    self.proposed[row["id"]] = row
-        for inp, doc in self.loaded.documents_of("learn"):
-            items = [i for i in doc.get("items", []) if isinstance(i, dict)]
-            predates = not any("for" in i for i in items)                 # a document before revision 4 names the module in a shown label
-            for item in items:
-                shown = {r.get("label"): r.get("text") for r in item.get("shown", []) if isinstance(r, dict)} if isinstance(item.get("shown"), list) else {}
-                to = shown.get("For") if predates else item.get("for")
-                if not (item.get("kind") == "proposal" and item.get("state") == "current"
-                        and isinstance(item.get("id"), str) and library_of(to) == TOKEN):
+                    self.proposed.setdefault(row["id"], row)
+        used = set(self.old_items) | set(final)
+        for lesson in self.lessons:
+            key, old, st = lesson["key"], lesson["old"], lesson["st"]
+            inp, it = lesson["inp"], lesson["it"]
+            if st == "withdrawn":
+                continue
+            if st == "current":
+                if old is not None and not any(s.key == key for s in self.specs):
+                    final[old["id"]] = old
+                continue
+            ident = old["id"] if old else self.new_id(LIMIT if lesson["how"] == "wait" else STEP, used)
+            used.add(ident)
+            if lesson["how"] == "wait":
+                new = phasedoc.new_item(ident, LIMIT, lesson["text"], state="proposed", rests_on=[{"input": inp.sha256, "id": it["id"]}], detail=key,
+                                        group=LIMITS_HEADING, carried=True)
+            else:
+                new = phasedoc.new_item(ident, STEP, lesson["text"], state="proposed", rests_on=[{"input": inp.sha256, "id": it["id"]}], detail=key,
+                                        group="Proposed by a lesson", carried=True, shown=[{"label": "Proposed by", "text": inp.name}])
+            new["sha256"] = phasedoc.item_sha256(new)
+            if st == "proposed":
+                item = old if old is not None else new
+                final[ident] = item
+                text = item["text"] + (f" ({phasedoc.ACCEPTED_NOT_APPLIED})" if lesson["msg"] else "")
+                row = old_rows.get(ident) if old is not None else None
+                self.proposed[ident] = {"id": ident, "item": None, "change": "added", "text": text, "carried": True,
+                                        "cause": (row or {}).get("cause") or self.lesson_cause(lesson)}
+            else:                                        # rejected: the row goes, the item is retired and is not proposed again
+                if old is not None and old["state"] == "retired":
+                    final[ident] = old
                     continue
-                self.used.add(inp.sha256)
-                key = "proposal:" + item["id"]
-                if key in held or any(oi.get("detail") == key for oi in self.old_items.values()):
-                    continue                        # taken, or rejected, or still waiting: nothing is proposed again
-                self.top["STEP"] += 1
-                ident = f"STEP-{self.top['STEP']:04d}"
-                text = self.ctx.text(item.get("text"), inp.name, 300)
-                new = phasedoc.new_item(ident, STEP, text, state="proposed", rests_on=[{"input": inp.sha256, "id": item["id"]}], detail=key,
-                                        group="Proposed by a lesson", carried=True,
-                                        shown=[{"label": "Proposed by", "text": inp.name}])
-                new["sha256"] = phasedoc.item_sha256(new)
-                final[ident] = new
-                cause_row = upstream(inp, item["id"])
-                self.proposed[ident] = {"id": ident, "item": None, "change": "added", "text": text, "cause": cause_row, "carried": True}
+                self.proposed.pop(ident, None)
+                by = lesson["by"]          # a rejected item rests on the decision: a lesson that is only proposed is never relied on (17.8)
+                base = new if old is None or old["state"] == "retired" else {**new, "rests_on": [{"input": by["input"], "id": by["id"]}]}
+                final[ident] = {**base, "state": "retired", "rests_on": [{"input": by["input"], "id": by["id"]}]}
+                final[ident]["beside"] = [*(old or {}).get("beside", []), {"label": "Decision", "text": "rejected", "input": by["input"], "id": by["id"]}]
+                final[ident]["sha256"] = phasedoc.item_sha256(final[ident])
+                causes[ident] = [by, self.lesson_cause(lesson)]
+
+    def new_id(self, kind, used):
+        prefix = PREFIX[kind]
+        self.top[prefix] += 1
+        while f"{prefix}-{self.top[prefix]:04d}" in used:
+            self.top[prefix] += 1
+        return f"{prefix}-{self.top[prefix]:04d}"
 
     def decide(self, final, causes):
         twice = self.twice
@@ -1460,6 +1700,8 @@ class Builder:
             if found:
                 self.ctx.skip(inp, "the decision is not whole: " + found[0], True)
                 continue
+            if inp.sha256 in self.lesson_consumed:
+                continue                                 # a decision about a lesson, read with the lessons
             about = rec["about"]
             if library_of(about["library"]) != TOKEN:
                 self.ctx.skip(inp, "a decision about another module", False)
@@ -1521,7 +1763,7 @@ class Builder:
             members = {c.sha256 for c in inp.children} | {inp.sha256}
             if members & self.used:
                 continue
-            why = {"catalogue": "a catalogue of a library no goal concerns", "text": "the owner's text is read only through a proposal a person took, and none was handed in",
+            why = {"catalogue": "a catalogue of a library no goal concerns" if inp.sha256 not in self.bad_snaps else BAD_CATALOGUE, "text": "the owner's text is read only through a proposal a person took, and none was handed in",
                    "record": "a record this module does not use", "answer": "an answer of a sibling that answers no question of this plan",
                    "folder": "a folder none of whose records this module used", "document": "a document nothing in this plan rests on"}.get(inp.kind, "not used")
             ctx.unused.append({"name": inp.name, "why": why, "fault": False, "noun": {"catalogue": "catalogues", "text": "texts", "record": "records", "answer": "answers",
@@ -1587,9 +1829,10 @@ class Builder:
 
     def not_carried(self):
         rested = {r["id"] for i in self.final.values() for r in i["rests_on"] if r["input"] == self.superseded[0].sha256}
+        again = set(self.final)                          # E7: an item that appears again under the same ID is carried, whether or not its hash changed
         rows = []
         for oi in self.old["items"]:
-            if oi.get("state") != "current" or oi.get("legend") or oi["id"] in rested:
+            if oi.get("state") != "current" or oi.get("legend") or oi["id"] in rested or oi["id"] in again:
                 continue
             row = {"item": oi["id"], "text": oi["text"]}
             if oi["id"] in self.dropped_done and isinstance(self.dropped_done[oi["id"]][1].get("id"), str):
@@ -1610,11 +1853,13 @@ class Builder:
         if self.goals_input is None:
             return "No GOALS document was handed in: hand it in, with the catalogues of the libraries its goals name, and a plan can be made."
         done = [i for i in live if i.get("lane") == DONE_LANE]
-        rest = [i for i in live if i.get("lane") != DONE_LANE]
+        na = [i for i in live if i.get("lane") == NA_LANE]
+        rest = [i for i in live if not i.get("lane")]
         ready = [i for i in rest if i.get("recommended")]
         waits = len([g for g in self.ctx.merged_gaps().values() if g["for"] == "person"]) + len(self.proposed)
         return (f"{plural(len(live), 'step')} toward {plural(len(self.goals), 'goal')}: {len(ready)} to hand on, {len(rest) - len(ready)} deferred, "
-                f"{len(done)} already done by record; {waits} {'waits' if waits == 1 else 'wait'} for a person.")
+                f"{len(done)} already done by record{f', {len(na)} not applicable by record' if na else ''}; "
+                f"{waits} {'waits' if waits == 1 else 'wait'} for a person.")
 
 
 def build(loaded, case, made_at, opts):
