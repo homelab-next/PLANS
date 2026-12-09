@@ -398,6 +398,7 @@ class Learn(Base):
             item = {"carried": True, "id": "PRP-0001", "kind": "proposal", "state": "current", "text": "Add the second approver.", "rests_on": []}
             if new:
                 item["for"] = "plans"
+                item["asks"] = "change"
             else:
                 item["shown"] = [{"label": "For", "text": "plans"}]
             other = {"carried": True, "id": "PRP-0002", "kind": "proposal", "state": "current", "text": "Not for plans.", "rests_on": []}

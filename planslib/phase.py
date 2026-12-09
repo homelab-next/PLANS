@@ -1,4 +1,4 @@
-"""`plans phase`: the phase-document contract (family contract part 17, revision 5, patch 1) applied to PLANS.
+"""`plans phase`: the phase-document contract (family contract part 17, revision 5, patch 2) applied to PLANS.
 
 PLANS is third in the main loop, after Strat2Task and GOALS. It is handed the goals and turns them into a course of action: one
 `step` for each library item that serves a goal (found by EXACT matching of the goal's `concerns` against the catalogue snapshots
@@ -1481,6 +1481,8 @@ class Builder:
         ctx, reg = self.ctx, phasereg.default()
         self.numbering()
         found = list(phasedoc._lessons_for(TOKEN, list(self.loaded._all()), reg))
+        attention = [c for c in found if phasedoc.asks_of(c[1]) == "attention"]    # 5.2 H1: only `asks: change` is put up for a decision
+        found = [c for c in found if phasedoc.asks_of(c[1]) != "attention"]
         for inp in self.loaded._all():                  # a document before revision 4 names the module in a shown label, not in `for`
             if inp.kind == "document" and isinstance(inp.value, dict) and library_of(inp.value.get("library")) not in (None, TOKEN):
                 items = [i for i in inp.value.get("items", []) if isinstance(i, dict)]
@@ -1490,11 +1492,20 @@ class Builder:
                         if i.get("kind") == "proposal" and i.get("state") != "retired" and library_of(shown.get("For")) == TOKEN:
                             found.append((inp, i, library_of(inp.value["library"])))
         old_lessons = {i["detail"]: i for i in self.old_items.values() if isinstance(i.get("detail"), str) and i["detail"].startswith(LESSON)}
+        noted, held = {}, set()
+        for inp, it, lib in sorted(attention, key=lambda c: (c[0].sha256, str(c[1].get("id")))):
+            if isinstance(it.get("id"), str) and isinstance(it.get("sha256"), str) and isinstance(it.get("text"), str):
+                self.used.add(inp.sha256)
+                held.add(inp.sha256)
+                noted.setdefault((lib, it["id"]), set()).add(it["sha256"])
+                ctx.read.append({"kind": "lesson", "input": inp.sha256, "id": it["id"], "effect": "noted", "from": lib, "text": it["text"]})
+                if "asks" not in it:
+                    ctx.assume("ASM-asks", "An item addressed to this module that does not say what it asks is read as asking for attention.", phasedoc.NO_ASKS)
         groups = {}
         for inp, it, lib in found:
             if isinstance(it.get("id"), str) and isinstance(it.get("sha256"), str) and isinstance(it.get("text"), str):
                 groups.setdefault(f"{LESSON}{lib}:{it['id']}:{it['sha256'][:12]}", []).append((inp, it, lib))
-        self.lesson_rows, self.lesson_keys, held = {}, set(groups), set()
+        self.lesson_rows, self.lesson_keys = {}, set(groups)
         for key in sorted(groups):
             copies = sorted(groups[key], key=lambda c: (str(c[0].value.get("made_at")), c[0].sha256), reverse=True)    # the newest document says its state
             inp, it, lib = copies[0]
@@ -1530,7 +1541,15 @@ class Builder:
             about = rec["about"]
             lib = library_of(about["library"])
             mark = {"kind": "decision", "input": dinp.sha256, "id": rec["id"]}
-            if rec["id"] in twice and ((lib, about["item"]) in by_lesson or (lib == TOKEN and about["item"] in by_own)):
+            if (lib, about["item"]) in noted and lib != TOKEN and rec["id"] not in twice and (lib, about["item"]) not in by_lesson:
+                self.lesson_consumed.add(dinp.sha256)    # a decision about an item that asks for attention changes nothing
+                self.used.add(dinp.sha256)
+                if not records.counts(rec)[0]:
+                    ctx.skip(dinp, "counts for nothing: " + records.counts(rec)[1], False)
+                    ctx.read.append({**mark, "effect": "counts-for-nothing"})
+                else:
+                    ctx.read.append({**mark, "effect": "nothing-to-change" if about["item_sha256"] in noted[(lib, about["item"])] else "stale"})
+            elif rec["id"] in twice and ((lib, about["item"]) in by_lesson or (lib == TOKEN and about["item"] in by_own)):
                 self.lesson_consumed.add(dinp.sha256)    # its ID is also another record's: neither is used (said by `decide`)
             elif lib is not None and lib != TOKEN and (lib, about["item"]) in by_lesson:
                 self.lesson_consumed.add(dinp.sha256)
@@ -1722,7 +1741,7 @@ class Builder:
                 continue                                 # a decision about a lesson, read with the lessons
             about = rec["about"]
             if library_of(about["library"]) != TOKEN:
-                self.ctx.skip(inp, "a decision about another module", False)
+                self.ctx.skip(inp, "a decision about another module", False, noun="decisions")
                 continue
             if rec["id"] in twice:
                 continue

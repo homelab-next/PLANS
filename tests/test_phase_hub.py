@@ -222,9 +222,9 @@ class Registry(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual([n for n in notes if "screen" not in n], [])        # no kind or schema the registry lacks; the length is only ever reported
 
-    def test_describe_says_part_17_revision_5_patch_1_and_what_17_7_asks_for_phase(self):
+    def test_describe_says_part_17_revision_5_patch_2_and_what_17_7_asks_for_phase(self):
         said = describe.build()
-        self.assertEqual((said["part17_revision"], said["part17_patch"]), (5, 1))
+        self.assertEqual((said["part17_revision"], said["part17_patch"]), (5, 2))
         phase = said["phase"]
         self.assertEqual(phase["supersede"], {"option": "--supersede"})
         self.assertEqual(phase["siblings"], ["path"])

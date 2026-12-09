@@ -18,7 +18,7 @@ GOAL = "GOAL-LOE-0001-E-01"
 
 def learn_doc(folder, items, name="LEARN_20261216T090000Z.md", made_at="2026-12-16T09:00:00Z"):
     """A LEARN-shaped document: (text, the module it is for, its state, its kind) as LEARN writes its items; returns (the path, the data)."""
-    rows = [{"carried": True, "id": f"PRP-{n:04d}", "kind": kind, "state": state, "text": text, "rests_on": [], "for": to}
+    rows = [{"carried": True, "id": f"PRP-{n:04d}", "kind": kind, "state": state, "text": text, "rests_on": [], "for": to, "asks": "change"}
             for n, (text, to, state, kind) in enumerate(items, 1)]
     data = {"library": "learn", "version": "0.1.0", "case": k.CASE, "made_at": made_at, "headline": "invented", "built_from": [], "revised_from": None,
             "items": rows, "assumptions": [], "gaps": [], "changes": [], "proposed": [], "asked": [], "answers": [], "read": [], "unused": [],
