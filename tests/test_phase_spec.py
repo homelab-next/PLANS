@@ -280,7 +280,7 @@ class Items(Base):
         [step] = k.steps(data)
         ids = {b["name"]: b["sha256"] for b in data["built_from"]}
         self.assertEqual(sorted((r["input"], r["id"]) for r in step["rests_on"]), sorted([(ids[g.name], "GOAL-LOE-0001-E-01"), (ids[cat.name], "T1")]))
-        self.assertEqual(step["group"], "GOAL-LOE-0001-E-01 [GOAL-LOE-0001-E-01]")        # the goal's own words, then its ID in brackets
+        self.assertEqual(step["group"], "By the end of the period: GOAL-LOE-0001-E-01 [GOAL-LOE-0001-E-01]")        # the goal's own words, whole, then its ID in brackets
         self.assertNotIn("under", step)          # `under` names items of the same document; the goal is an upstream item (docs/notes.md)
 
     def test_limits_become_limit_items_resting_on_the_record(self):

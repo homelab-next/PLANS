@@ -1,4 +1,4 @@
-"""`plans phase`: the phase-document contract (family contract part 17, revision 4) applied to PLANS.
+"""`plans phase`: the phase-document contract (family contract part 17, revision 5, patch 1) applied to PLANS.
 
 PLANS is third in the main loop, after Strat2Task and GOALS. It is handed the goals and turns them into a course of action: one
 `step` for each library item that serves a goal (found by EXACT matching of the goal's `concerns` against the catalogue snapshots
@@ -136,20 +136,42 @@ class Ctx:
 
     def __init__(self):
         self.unused, self.gaps, self.assumed, self.read, self.cuts = [], {}, {}, [], set()
+        self.like = {}                                 # a gap that many items share: (key, closes, for, many) -> {the item: its gap}
 
-    def skip(self, inp, why, fault=False, role=None):
-        row = {"name": inp.name, "why": why, "fault": fault}
+    def skip(self, inp, why, fault=False, role=None, noun=None):
+        """An input set aside. `noun` says what several of them are (`outcomes`): rows set aside for the same reason become ONE row (E5)."""
+        row = {"name": inp.rel, "why": why, "fault": fault}
         if role:
             row["role"] = role
+        if noun:
+            row["noun"] = noun
         self.unused.append(row)
 
-    def gap(self, ident, text, closes, whom, question=None, carried=False):
+    def gap(self, ident, text, closes, whom, question=None, carried=False, like=None):
+        """A gap. `like=(key, item, many)` says it is the same gap for other items too (a goal with no measure): where two or more are made
+        they are ONE gap `GAP-<key>` with `items`, in the words `many` (E5 (b)); one alone keeps its own ID and its own words."""
         row = {"id": ident[:99], "text": clip(text, 250), "closes": clip(closes, 160), "for": whom}
         if question:
             row["question"] = question
         if carried:
             row["carried"] = True
+        if like:
+            self.like.setdefault((like[0], row["closes"], whom, like[2]), {})[like[1]] = row
         self.gaps.setdefault(row["id"], row)
+
+    def merged_gaps(self):
+        """The gaps, those that say the same thing about several items made one (E5 (b))."""
+        gaps = dict(self.gaps)
+        for (key, closes, whom, many), rows in self.like.items():
+            if len(rows) < 2:
+                continue
+            for row in rows.values():
+                gaps.pop(row["id"], None)
+            merged = {"id": f"GAP-{key}", "text": clip(many, 250), "closes": closes, "for": whom, "items": sorted(rows)}
+            if any(r.get("carried") for r in rows.values()):
+                merged["carried"] = True
+            gaps.setdefault(merged["id"], merged)
+        return gaps
 
     def assume(self, ident, text, stands_for):
         self.assumed.setdefault(ident[:99], {"id": ident[:99], "text": clip(text, 300), "stands_for": clip(stands_for, 100)})
@@ -159,6 +181,23 @@ class Ctx:
         if cut:
             self.cuts.add(name)
         return line
+
+    def one_row_for_noise(self, rows):
+        """E5 (a): rows set aside for the same reason (two or more, each with a `noun` and no role) are ONE row
+        `{name, why, fault, count, names}`; `names` is the first five, sorted. A row with no noun stays as it is."""
+        by, out = {}, []
+        for row in rows:
+            if row.get("noun") and not row.get("role"):
+                by.setdefault((row["why"], row["fault"], row["noun"]), []).append(row["name"])
+            else:
+                out.append({k: v for k, v in row.items() if k != "noun"})
+        for (why, fault, noun), names in by.items():
+            names = sorted(names)
+            if len(names) == 1:
+                out.append({"name": names[0], "why": why, "fault": fault})
+            else:
+                out.append({"name": f"{len(names)} {noun}", "why": why, "fault": fault, "count": len(names), "names": names[:phasedoc.NAMES_SHOWN]})
+        return out
 
 
 def cause(kind, inp=None, ident=None, name=None):
@@ -524,22 +563,27 @@ class Builder:
                 have_step = True
                 if goal.measure["target"] is None and not goal.measure["target_in_words"]:
                     ctx.gap(f"GAP-notarget-{gid}", f"goal {gid} has a measure with no target",
-                            "state a target for the measure, in Strat2Task", "person")
+                            "state a target for the measure, in Strat2Task", "person",
+                            like=("notarget", gid, "goals have a measure with no target"))
             else:
                 ctx.gap(f"GAP-nomeasure-{gid}", f"goal {gid} has no measure: no step can show progress on it",
-                        "state a measure of effectiveness for the effect, in Strat2Task", "person")
+                        "state a measure of effectiveness for the effect, in Strat2Task", "person",
+                        like=("nomeasure", gid, "goals have no measure: no step can show progress on them"))
             if not goal.concerned:
                 ctx.gap(f"GAP-concerns-{gid}", f"goal {gid} does not say what it concerns",
-                        "name what the effect concerns (a library item, or a kind of data), in Strat2Task", "person")
+                        "name what the effect concerns (a library item, or a kind of data), in Strat2Task", "person",
+                        like=("concerns", gid, "goals do not say what they concern"))
             elif not goal.refs and not goal.paths:
                 ctx.gap(f"GAP-words-{gid}", f"goal {gid} names nothing a catalogue holds",
-                        "name a library item (<library>:<id>) the effect concerns, in Strat2Task", "person")
+                        "name a library item (<library>:<id>) the effect concerns, in Strat2Task", "person",
+                        like=("words", gid, "goals name nothing a catalogue holds"))
             for bad in goal.bad_paths:
                 ctx.gap(f"GAP-pathtype-{gid}", f"goal {gid} names a kind of data that is not a plain type token",
                         "write the kind of data as path:<type> with a plain type", "person")
             if not have_step:
                 ctx.gap(f"GAP-nostep-{gid}", f"goal {gid} has no step",
-                        "hand in the catalogues of the libraries it names, or name a library item or a measure for it", "person")
+                        "hand in the catalogues of the libraries it names, or name a library item or a measure for it", "person",
+                        like=("nostep", gid, "goals have no step"))
             if goal.dropped:
                 ctx.assume(f"ASM-concerns-dropped-{gid}", f"{plural(goal.dropped, 'entry', 'entries')} of what goal {gid} concerns "
                            "had neither the shape <library>:<id> nor a plain word and was left out.", "what the goal concerns")
@@ -600,7 +644,8 @@ class Builder:
             first = library_of(links[0].split(":", 1)[0]) if links else None
             if not goals:
                 ctx.gap(f"GAP-aligns-{ident}", f"{ident} aligns to no goal of this document",
-                        "name a goal of this document in the record's `aligns` (goals:<goal ID>), or retire the record", "person")
+                        "name a goal of this document in the record's `aligns` (goals:<goal ID>), or retire the record", "person",
+                        like=("aligns", ident, "work records align to no goal of this document"))
             for gid in goals or [None]:
                 spec = Spec(STEP, gid, f"item:{ident}", first or TOKEN)
                 spec.hand, spec.title, spec.links = rec, ctx.text(title, inp.name, 300), links
@@ -722,18 +767,18 @@ class Builder:
         for inp, rec in self.loaded.records(records.OUTCOME):
             found = records.problems(rec, self.reg)
             if found:
-                ctx.skip(inp, "the outcome is not whole, so it is not laid beside a step: it goes to EVAL: " + found[0], False)
+                ctx.skip(inp, "the outcome is not whole, so it is not laid beside a step: it goes to EVAL: " + found[0], False, noun="outcomes")
             elif rec["item"]["library"] != TOKEN:
-                ctx.skip(inp, "an outcome about an item of another module: it goes to EVAL", False)
+                ctx.skip(inp, "an outcome about an item of another module: it goes to EVAL", False, noun="outcomes")
             else:
                 self.outs.append((rec.get("made_at") or "", inp.sha256, inp, rec))
         for inp, rec in self.loaded.records(records.ISSUE):
             found = records.problems(rec, self.reg)
             item = rec.get("item") if isinstance(rec.get("item"), dict) else {}
             if found:
-                ctx.skip(inp, "the issue is not whole, so it is not laid beside a step: " + found[0], False)
+                ctx.skip(inp, "the issue is not whole, so it is not laid beside a step: " + found[0], False, noun="issues")
             elif item.get("library") != TOKEN and rec.get("phase") != TOKEN:
-                ctx.skip(inp, "an issue about another module", False)
+                ctx.skip(inp, "an issue about another module", False, noun="issues")
             else:
                 self.issues.append((rec.get("made_at") or "", inp.sha256, inp, rec))
         for inp, rec in self.loaded.records(LEDGER_SCHEMA):
@@ -786,13 +831,13 @@ class Builder:
                         spec.because_of("beside", {"kind": "answer", "input": digest, "id": self.answer_hash[t][2], "name": self.answer_hash[t][1]})
         for inp, cite, row in self.ledger:
             if inp.sha256 not in self.used:
-                self.ctx.skip(inp, "an EVAL ledger with no row about a step of this plan: it goes to EVAL", False)
+                self.ctx.skip(inp, "an EVAL ledger with no row about a step of this plan: it goes to EVAL", False, noun="ledgers")
         for _, _, inp, rec in self.outs:
             if inp.sha256 not in self.used:
-                self.ctx.skip(inp, "an outcome for no step of this plan: it goes to EVAL", False)
+                self.ctx.skip(inp, "an outcome for no step of this plan: it goes to EVAL", False, noun="outcomes")
         for _, _, inp, rec in self.issues:
             if inp.sha256 not in self.used:
-                self.ctx.skip(inp, "an issue about no step of this plan", False)
+                self.ctx.skip(inp, "an issue about no step of this plan", False, noun="issues")
 
     # -- incorporate: another plan's steps that still serve a goal of this period
     def incorporate(self):
@@ -1479,7 +1524,8 @@ class Builder:
             why = {"catalogue": "a catalogue of a library no goal concerns", "text": "the owner's text is read only through a proposal a person took, and none was handed in",
                    "record": "a record this module does not use", "answer": "an answer of a sibling that answers no question of this plan",
                    "folder": "a folder none of whose records this module used", "document": "a document nothing in this plan rests on"}.get(inp.kind, "not used")
-            ctx.unused.append({"name": inp.name, "why": why, "fault": False})
+            ctx.unused.append({"name": inp.name, "why": why, "fault": False, "noun": {"catalogue": "catalogues", "text": "texts", "record": "records", "answer": "answers",
+                                                                                 "folder": "folders", "document": "documents"}.get(inp.kind, "inputs")})
         items = []
         done = set()
         for sid in self.order_ids:
@@ -1496,11 +1542,11 @@ class Builder:
             "built_from": sorted(self.built_rows(), key=lambda r: (r["name"], r["sha256"], r["kind"])),
             "revised_from": {"name": self.old_input.name, "sha256": self.old["sha256"]} if self.revised else None,
             "items": items, "assumptions": sorted(ctx.assumed.values(), key=lambda a: a["id"]),
-            "gaps": sorted(ctx.gaps.values(), key=lambda g: g["id"]), "changes": [],
+            "gaps": sorted(ctx.merged_gaps().values(), key=lambda g: g["id"]), "changes": [],
             "proposed": sorted(self.proposed.values(), key=lambda r: r["id"]),
             "asked": sorted(self.asked, key=lambda r: r["id"]), "answers": sorted(self.answers, key=lambda r: (r["asked"], r["input"])),
             "read": sorted(ctx.read, key=lambda r: (r["kind"], r["id"], r["input"])),
-            "unused": sorted(({**r} for r in [*ctx.unused, *self.loaded.unused()]), key=lambda r: (r["name"], r["why"], r.get("role", ""))),
+            "unused": sorted(({**r} for r in [*ctx.one_row_for_noise(ctx.unused), *self.loaded.unused()]), key=lambda r: (r["name"], r["why"], r.get("role", ""))),
             "suggested_timing": [{"text": "Run this again when the next GOALS document, a catalogue, an answer of PATH or an outcome is handed in.",
                                   "label": "suggestion"}],
         }
@@ -1566,7 +1612,7 @@ class Builder:
         done = [i for i in live if i.get("lane") == DONE_LANE]
         rest = [i for i in live if i.get("lane") != DONE_LANE]
         ready = [i for i in rest if i.get("recommended")]
-        waits = len([g for g in self.ctx.gaps.values() if g["for"] == "person"]) + len(self.proposed)
+        waits = len([g for g in self.ctx.merged_gaps().values() if g["for"] == "person"]) + len(self.proposed)
         return (f"{plural(len(live), 'step')} toward {plural(len(self.goals), 'goal')}: {len(ready)} to hand on, {len(rest) - len(ready)} deferred, "
                 f"{len(done)} already done by record; {waits} {'waits' if waits == 1 else 'wait'} for a person.")
 

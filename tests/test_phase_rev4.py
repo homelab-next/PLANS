@@ -150,16 +150,25 @@ class Headings(Base):
         self.assertNotIn("Known tasks", step["because"])
         self.assertIn("**Known tasks [GOAL-LOE-0001-E-01]**", k.run([g, *self.cats(hunt={"T1": "H"}), "--made-at", k.T1])[2])
 
-    def test_a_long_goal_is_cut_to_the_contracts_60_characters_and_its_whole_text_is_carried_in_the_reason(self):
+    def test_a_long_goal_is_the_heading_whole_up_to_the_contracts_160_characters_and_is_not_cut_with_dots(self):
         words = "By the end of the first quarter of 2027: Every new scheduled task on a workstation is known and explained."
         g = self.goals([{"id": "GOAL-LOE-0001-E-01", "text": words, "concerns": ["hunt:T1"], "measure": k.measure()}])
         _, data, *_ = self.phase(g, *self.cats(hunt={"T1": "H"}))
         for step in k.steps(data):
-            self.assertLessEqual(len(step["group"]), 60)
-            self.assertTrue(step["group"].endswith("... [GOAL-LOE-0001-E-01]"), step["group"])
+            self.assertEqual(step["group"], f"{words} [GOAL-LOE-0001-E-01]")                 # 4.1 (E3): the goal's own words, whole
+            self.assertNotIn("...", step["group"])
+            self.assertLessEqual(len(step["group"]), 160)
         hunt = k.by_detail(data, "GOAL-LOE-0001-E-01", "hunt:T1")
-        self.assertIn(words, hunt["because"])
-        self.assertTrue(hunt["group"].startswith("Every new scheduled"), hunt["group"])
+        self.assertNotIn(words, hunt["because"])                                        # the heading says it whole: the reason names only the ID
+
+    def test_only_a_goal_that_cannot_fit_the_160_characters_of_a_heading_is_cut_and_then_its_whole_text_is_carried_in_the_reason(self):
+        words = "Every new scheduled task on a workstation is known and explained. " * 3
+        g = self.goals([{"id": "GOAL-LOE-0001-E-01", "text": words.strip(), "concerns": ["hunt:T1"], "measure": k.measure()}])
+        _, data, *_ = self.phase(g, *self.cats(hunt={"T1": "H"}))
+        for step in k.steps(data):
+            self.assertLessEqual(len(step["group"]), 160)
+            self.assertTrue(step["group"].endswith("... [GOAL-LOE-0001-E-01]"), step["group"])
+        self.assertIn(words.strip(), k.by_detail(data, "GOAL-LOE-0001-E-01", "hunt:T1")["because"])
 
     def test_the_words_of_a_step_are_the_title_and_the_reference_or_record_the_indicator(self):
         g = self.goals([{"id": "GOAL-LOE-0001-E-01", "concerns": ["hunt:T1"], "measure": k.measure()}])
