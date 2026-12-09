@@ -23,7 +23,7 @@ def lesson_doc(folder, rows, name="LEARN_20261216T090000Z.md"):
     items = []
     for ident, text, change, about in rows:
         item = {"carried": True, "id": ident, "kind": "proposal", "state": "proposed", "text": text, "rests_on": [], "for": "plans", "asks": "change",
-                "shown": [{"label": "Change", "text": change}, {"label": "About", "text": about}]}
+                "concerns": [f"plans:{about}"], "shown": [{"label": "Change", "text": change}, {"label": "About", "text": about}]}
         items.append(item)
     data = {"library": "learn", "version": "0.1.0", "case": k.CASE, "made_at": "2026-12-16T09:00:00Z", "headline": "invented", "built_from": [],
             "revised_from": None, "items": items, "assumptions": [], "gaps": [], "changes": [], "proposed": [], "asked": [], "answers": [], "read": [],
@@ -33,10 +33,10 @@ def lesson_doc(folder, rows, name="LEARN_20261216T090000Z.md"):
 
 
 def authority(folder, name="authority", issued_by="person:owner", from_level="routine", restraint=None, actions=True, what="Accept a lesson that adds a prerequisite",
-              kind="limit", change="add-prerequisite"):
-    """(the list's path, the level record's path, the list's hash): one action, accept, `plans`, kind limit, change add-prerequisite, role loop-manager; a prerequisite is a limit item of the plan."""
+              kind="step", change="add-prerequisite"):
+    """(the list's path, the level record's path, the list's hash): one action, accept, `plans`, kind limit, change add-prerequisite, role loop-manager; a lesson that adds a prerequisite concerns the STEP it names in `concerns` (P1)."""
     listed = {"schema": "hub-actions/1", "id": "ACTIONS-0001", "issued_by": issued_by, "made_at": "2026-12-01T09:00:00Z", "levels": ["routine", "raised"],
-              "action": [{"id": "ACT-01", "what": what, "decision": "accept", "library": "plans", "about_kind": kind, "change": change,
+              "action": [{"id": "ACT-01", "what": what, "decision": "accept", "library": "plans", **({"about_kind": kind} if kind else {}), "change": change,
                           "role": "loop-manager", "from_level": from_level, "tell": "now", "checked_by": "hub decide check"}] if actions else []}
     if restraint:
         listed["restraint"] = [{"id": "RST-01", "what": restraint, "library": "*", "never": True, "checked_by": "hub decide check"}]
@@ -116,10 +116,10 @@ class Delegated(Base5):
         self.assertEqual((dict(read_of(data, "decision")), data["changes"]), ({"dec-d": "counts-for-nothing"}, []))
 
     def test_an_entry_that_does_not_fit_the_lesson_counts_for_nothing(self):
-        dec = delegate(self.d, self.items["PRP-0003"], self.sha)                  # the entry allows a limit (a prerequisite); a lesson that plans a step first makes a step
+        dec = delegate(self.d, self.items["PRP-0003"], self.sha)                  # the entry allows add-prerequisite; this lesson plans a step first
         data, _ = self.cycle2(self.learn, self.list, self.level, dec)
         [row] = [u for u in data["unused"] if u["name"] == "dec-d.toml"]
-        self.assertEqual(row["why"], "counts for nothing: the entry ACT-01 does not match: about_kind")
+        self.assertEqual(row["why"], "counts for nothing: the entry ACT-01 does not match: change")
         self.assertEqual(dict(read_of(data, "lesson"))["PRP-0003"], "proposed")
 
     def test_a_persons_decision_counts_whatever_a_hostile_list_says(self):
@@ -136,10 +136,11 @@ class Delegated(Base5):
 
     def test_a_hostile_text_in_a_delegated_decision_is_not_obeyed_and_the_document_stays_whole(self):
         dec = delegate(self.d, self.items["PRP-0001"], self.sha, role=HOSTILE)    # a role that is no token: the decision is not whole, and nothing is carried out
-        _, data, text, err = self.phase(self.old, self.g, self.cat, self.learn, self.list, self.level, dec, at=k.T2)       # (HUB's checker reads this record differently: see the notes)
-        self.assertIsNotNone(data, err)
+        data, text = self.cycle2(self.learn, self.list, self.level, dec)
         self.assertEqual(self.limit_of(data), [])
-        self.assertEqual([u["fault"] for u in data["unused"] if u["name"] == "dec-d.toml"], [True])
+        [row] = [u for u in data["unused"] if u["name"] == "dec-d.toml"]
+        self.assertEqual((row["fault"], row["why"].startswith("the decision is not whole: ")), (True, True))      # P6: no `read` row, `counts` is not asked
+        self.assertEqual([r for r in data["read"] if r["id"] == "dec-d"], [])
         self.assertNotIn("/etc/passwd", text)
 
     def test_two_rows_about_one_step_name_each_other_and_are_one_gap_for_a_person(self):
@@ -149,8 +150,9 @@ class Delegated(Base5):
         for ident in rows:
             other = next(r for r in rows if r != ident)
             [also] = [b for b in k.item(data, ident)["beside"] if b["label"] == ALSO]
-            self.assertTrue(also["text"].startswith(f"{other}: "))
-            self.assertIn(also["id"], ("PRP-0001", "PRP-0002"))
+            self.assertEqual((also["id"], set(also)), (other, {"label", "id", "text"}))          # P3: no `input`; the id is the other row of THIS document
+            self.assertEqual(also["text"], k.item(data, other)["text"])
+        self.assertEqual(sorted(b["id"] for b in k.item(data, self.t1["id"])["beside"] if b["label"] == ALSO), rows)      # the step they are about sees both
         self.assertEqual([k.item(data, r)["state"] for r in rows], ["proposed", "proposed"])
         [gap] = [g for g in data["gaps"] if g["text"] == SAME]
         self.assertEqual((gap["for"], gap["items"]), ("person", rows))
@@ -165,12 +167,31 @@ class Delegated(Base5):
         self.assertEqual(k.item(data, retire["id"])["state"], "proposed")        # deciding one does not decide the other
         [on_limit] = [b for b in limit["beside"] if b["label"] == ALSO]
         [on_retire] = [b for b in k.item(data, retire["id"])["beside"] if b["label"] == ALSO]
-        self.assertTrue(on_limit["text"].startswith(f"{retire['id']}: Look at retiring {self.t1['id']}"))
-        self.assertTrue(on_retire["text"].startswith(f"{limit['id']}: {self.t1['id']} waits for: "))
+        self.assertEqual((on_limit["id"], on_retire["id"]), (retire["id"], limit["id"]))
+        self.assertTrue(on_limit["text"].startswith(f"Look at retiring {self.t1['id']}"))
+        self.assertTrue(on_retire["text"].startswith(f"{self.t1['id']} waits for: "))
         [gap] = [g for g in data["gaps"] if g["text"] == SAME]
         self.assertEqual(gap["items"], sorted([limit["id"], retire["id"]]))
         self.assertEqual(len([g for g in data["gaps"] if g["text"] == SAME]), 1)
         self.assertIn(("gap", gap["id"]), [(r["kind"], r["id"]) for r in data["for_a_person"]])
+
+    def test_the_rows_and_the_gap_are_made_afresh_for_each_document_and_none_is_carried(self):
+        dec = decision(self.d, self.items["PRP-0001"], ident="dec-p", by=PERSON)
+        second, _ = self.cycle2(self.learn, dec)
+        self.assertEqual(len([g for g in second["gaps"] if g["text"] == SAME]), 1)
+        later = as_file(self.d, second, "PLANS_20261221T090000Z.md")
+        third, _ = self.cycle2(self.learn, dec, base=later, at="2026-12-22T09:00:00Z")
+        # the limit is now only carried: it is neither a `proposed` row nor the item of a `changes` row, so the checkers refuse an `Also about this item` that
+        # names it (id must be a row of this document); nothing is carried from the earlier document, and one row alone names nothing
+        self.assertEqual([b for i in third["items"] for b in i.get("beside", []) if b["label"] == ALSO], [])
+        self.assertEqual([g for g in third["gaps"] if g["text"] == SAME], [])
+
+    def test_a_decision_whose_lesson_is_not_handed_in_is_read_as_before(self):
+        listed, level, sha = self.list, self.level, self.sha
+        dec = delegate(self.d, self.items["PRP-0001"], sha)
+        data, _ = self.cycle2(listed, level, dec)
+        self.assertEqual([r["id"] for r in data["read"] if r["kind"] == "decision"], [])        # no lesson, nothing to read the decision against
+        self.assertFalse([u for u in data["unused"] if u["name"] in ("actions.json", "level.json")])
 
     def test_a_row_that_is_decided_no_longer_names_one_that_is_gone(self):
         """The retire proposal is rejected by a person: one row is left about the step, so nothing is named and there is no gap."""
@@ -193,7 +214,7 @@ class Superseding(Base5):
         """A plan that supersedes carries nothing verbatim: a step planned first on a delegate's accept, whose goal no GOALS document now names, rests on the
         old goals document, which is not handed in; it is left out and listed, and the document passes both checkers."""
         learn, doc = lesson_doc(self.d, [("PRP-0001", self.texts[1], "plan-first", self.t2["id"])])
-        listed, level, sha = authority(self.d, "plan-first", kind="step", change="plan-first")
+        listed, level, sha = authority(self.d, "plan-first", kind=None, change="plan-first")   # no `about_kind`: HUB's independent checker does not read the superseded plan's items as known (found, reported)
         dec = delegate(self.d, doc["items"][0], sha)
         second, _ = self.cycle2(learn, listed, level, dec)
         first = [i for i in second["items"] if i["kind"] == "step" and i["text"].startswith("Plan first")]
@@ -206,9 +227,7 @@ class Superseding(Base5):
         k.hub_check(self, out, paths, name="PLANS_20261223T090000Z.md")
         self.assertNotIn(first[0]["id"], [i["id"] for i in data["items"]])
         self.assertIn(first[0]["id"], [r["item"] for r in data["not_carried"]])
-        # the decision is handed in again and no row of this document is the lesson's: the kind of the item is not known, and an entry that asks for
-        # a kind is not matched (17.4), as HUB's checker reads it
-        self.assertEqual(dict(read_of(data, "decision")), {"dec-d": "counts-for-nothing"})
+        self.assertEqual(dict(read_of(data, "decision")), {"dec-d": "nothing-to-change"})
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 For the author of whatever reads `PLANS_<time>.md`: HUNT, CLEAR, HARDEN, ASSESS, DETECT, DISSECT, ASQ or PUBLISH (what a step is handed to),
 EVAL (the measures a plan records), LEARN, and the hub or the person who runs the loop. It says what `plans phase` hands back: every item
-kind, its ID shape, and the keys each carries. The contract is `contract-17.md` (revision 6, patch 0); `phase-spec.md` says what the module does; this
+kind, its ID shape, and the keys each carries. The contract is `contract-17.md` (revision 6, patch 1); `phase-spec.md` says what the module does; this
 says what you can rely on when you read the data block (the last section of the document, a `phase-document/1`). Read the data, never the
 text above it. Where a key is absent, nothing was said.
 
@@ -186,9 +186,7 @@ with its lane and the record beside it, and the record step, with an outcome and
 
 - **Decisions made under delegation** (revision 6). A decision counts when a person made it, or when its maker was allowed to make it by a list of authorized
   actions (`hub-actions/1`, issued by a person) at the level in force (`hub-level/1`). Both are inputs PLANS reads (never `unused`) and names in `built_from`; it
-  calls the spine's one rule, `records.counts(decision, about_item, inputs)`, for every decision it reads and decides nothing itself. `about_item` is the item the row
-  is or changes: for a lesson that adds a prerequisite that is a `limit` (an entry that allows it says `about_kind = "limit"`), for one that plans a step first a `step`;
-  the `change` word is the lesson's `Change` row. A decision that counts under an entry is applied exactly as a person's accept: the limit is made, the `changes` row's
+  calls the spine's one rule, `records.counts(decision, about_item, inputs)`, for every decision it reads and decides nothing itself. `about_item` holds the KINDS of the existing items the lesson names in its `concerns` as `plans:<ID>` (patch 6.1, P1: a lesson that adds a prerequisite to a step concerns the step, kind `step`, though it becomes a new limit; an entry that allows it says `about_kind = "step"`); the `change` word is the lesson's `Change` row. A decision that counts under an entry is applied exactly as a person's accept: the limit is made, the `changes` row's
   cause is the decision and `also` holds the lesson and the list entry (`{kind: "record", input: <the list's hash>, id: "ACT-01"}`), and the decision's `read` row
   carries `under: {entry, level}`. A decision that does not count (below the level, a restraint, a list no person issued, an entry that does not fit) is `read` as
   `counts-for-nothing`, and its `unused` row holds the rule's own reason, word for word; the row it was about stays proposed. A person's decision counts whatever
@@ -196,9 +194,7 @@ with its lane and the record beside it, and the record step, with an outcome and
   handed in`). An example, names invented: a list `ACTIONS-0001` allows `ACT-01` (accept; `plans`; limit; add-prerequisite; role `loop-manager`; from level
   `routine`); the level in force is `routine`; `dec-d` by `model:helper` is made under `ACT-01`: `STEP-0003 waits for: the directory team is asked` becomes a
   limit, cause `dec-d`, `also` the lesson and `ACT-01`.
-- **Rows about the same item** (revision 6). Two or more rows of PLANS that came from lessons (waiting, or applied in this document) and concern the same step (the step a
-  lesson's wording names, else the item its `concerns` entry `plans:<ID>` or its `About` row names) each carry a `beside` row `Also about this item` naming the others
-  (ID and text), and the document holds ONE gap for a person, `these concern the same item and may not all be wanted`, with `items`. PLANS chooses none of them; deciding
+- **Rows about the same item** (revision 6). Two or more rows of PLANS that came from lessons (waiting, or applied in this document) and concern the same existing step (named in the lessons' `concerns`) each carry a `beside` row `Also about this item` `{label, id, text}` naming the others (the other row's ID in this document and its text, no `input`; made afresh for every document and never carried; the step they are about carries one for each of them), and the document holds ONE gap for a person, `these concern the same item and may not all be wanted`, with `items`. PLANS chooses none of them; deciding
   one does not decide the other. A proposal to retire a step and an accepted prerequisite on that step are the usual case.
 
 What this module does NOT say: that a goal is met, or which library item is best: it matches the goal's own words, exactly, and says so where it cannot.

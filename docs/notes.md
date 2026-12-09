@@ -367,3 +367,20 @@ The kit passes all its rules; `a-saved-answer-replays-exactly` is `not run` with
 A second finding, found by HUB's loop test `test_the_plans_documents_pass_both_checkers_with_their_inputs` (plans-3, the supersede run): a plan that supersedes
 carried verbatim a step an earlier decision had planned first, resting on the old GOALS document that is not handed in. It is now left out and listed under
 `not_carried` (`no-longer-serves-a-goal`) when no spec makes it again; a person's accept did the same before, the walk only never exercised it.
+
+## Following patch 6.1 (`part17_patch: 1`), version 0.2.1
+
+The spine files and `contract-17.md` are HUB's again. What changed: (P1) the kinds `counts` is handed are those of the EXISTING items a lesson names in `concerns` as
+`plans:<ID>` (`phasedoc.lesson_concerns`), else the kind of the row the lesson is while it waits; the fallbacks through the lesson's wording and its `About` row are
+gone, LEARN being changed to always name the step in `concerns` (P2). A lesson that adds a prerequisite to a step therefore concerns the step (kind `step`). (P3)
+`Also about this item` rows are `{label, id, text}` with no `input`, made afresh for each document (every old one is dropped, `merge_beside` ignores them); they sit
+on each row and, because HUB's kit looks for them there, on the existing item the rows are about. (P5, P6) every reason is the rule's, word for word; a decision
+`records.problems` faults is `unused` with `fault: true` and no `read` row (HUB's checker now agrees, so that test uses it). (P7) a decision whose lesson is not handed in
+is not asked of `counts`.
+Choices where the text conflicts: P4 asks that a row applied earlier and still carried be named too, but both checkers accept an `Also about this item` id only if it is a
+`proposed` row or the item of a `changes` row of the document, and refuse a merely carried one. PLANS names the rows both checkers can find (waiting, or applied in
+this document); a carried limit beside a waiting retire proposal is named in no document, and there is no gap while one row alone waits. Also found: HUB's independent
+checker (`lint._known_items`) tests `leaf.kind == "document"` where its leaves say `phase-document`, so it never reads the superseded plan's items as known (the supersede
+test uses an entry with no `about_kind` for that reason). The shipped GOALS and Strat2Task copies were refreshed from the GOALS repository's working tree (last commit
+69fa063, tree not clean). A document made with no list differs from the last commit only in the version line and the hashes that follow from it.
+

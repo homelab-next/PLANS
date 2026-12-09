@@ -1,4 +1,4 @@
-"""`plans phase`: the phase-document contract (family contract part 17, revision 6, patch 0) applied to PLANS.
+"""`plans phase`: the phase-document contract (family contract part 17, revision 6, patch 1) applied to PLANS.
 
 PLANS is third in the main loop, after Strat2Task and GOALS. It is handed the goals and turns them into a course of action: one
 `step` for each library item that serves a goal (found by EXACT matching of the goal's `concerns` against the catalogue snapshots
@@ -1171,7 +1171,7 @@ class Builder:
 
     def merge_beside(self, old, rows, handed):
         """What an earlier document said was handed in about an item stays where its input is not handed in again (C1)."""
-        keep = [r for r in (old or {}).get("beside", []) if r["input"] not in handed]
+        keep = [r for r in (old or {}).get("beside", []) if r.get("label") != ALSO and r["input"] not in handed]
         out = list(keep)
         for r in rows:
             if r not in out:
@@ -1614,7 +1614,7 @@ class Builder:
         """One decision of a person about a lesson, in the order they were made (E1 (c), (d))."""
         ctx = self.ctx
         mark = {"kind": "decision", "input": dinp.sha256, "id": rec["id"]}
-        ok, why, entry = self.counted(rec, None, self.lesson_change(lesson), self.lesson_kind(lesson))
+        ok, why, entry = self.counted(rec, None, self.lesson_change(lesson), self.lesson_kinds(lesson))
         self.used.add(dinp.sha256)
         if not ok:
             ctx.skip(dinp, "counts for nothing: " + why, False)
@@ -1641,11 +1641,12 @@ class Builder:
         ctx.read.append({**mark, "effect": effect})
 
     # -- revision 6: which decisions count. The one rule is the spine's `records.counts`; nothing here decides.
-    def counted(self, rec, item_id, change, kind=None):
-        """(counts, why, the list's entry or None) for a decision, by the spine's rule, given the kind of the item of this document the row is or changes
-        (`kind`, else the kind of the earlier item `item_id`; None where there is none) and the lesson's `Change` word (or None)."""
+    def counted(self, rec, item_id, change, kinds=None):
+        """(counts, why, the list's entry or None) for a decision, by the spine's rule, given the kinds of the EXISTING items the row concerns (P1: `kinds`,
+        else the kind of the earlier item `item_id`; none known: an entry that gives a kind does not fit) and the lesson's `Change` word (or None)."""
         item = self.old_items.get(item_id) if item_id else None
-        return records.counts(rec, {"library": TOKEN, "kind": kind or (item["kind"] if item else None), "change": change}, self.loaded)
+        kinds = list(kinds) if kinds else ([item["kind"]] if item else [])
+        return records.counts(rec, {"library": TOKEN, "kinds": kinds, "change": change}, self.loaded)
 
     @staticmethod
     def under_of(rec, entry):
@@ -1658,30 +1659,17 @@ class Builder:
         named = next((i for i in self.loaded._all() if i.sha256 == sha), None)
         return {"kind": "record", "input": sha, "id": entry["id"], **({"name": named.name} if named is not None else {})}
 
-    def lesson_item(self, lesson):
-        """The ID of the item of this document that a lesson concerns, or None: the step its wording names, else the item its `concerns` names
-        (`plans:<ID>`), else the item of its `About` row."""
-        if lesson.get("step"):
-            return lesson["step"]
-        it = lesson["it"]
-        for entry in it.get("concerns") or []:
-            if isinstance(entry, str) and entry.split(":", 1)[0] == TOKEN and entry.split(":", 1)[-1] in self.old_items:
-                return entry.split(":", 1)[-1]
-        for row in it.get("shown") or []:
-            if isinstance(row, dict) and row.get("label") == "About" and row.get("text") in self.old_items:
-                return row["text"]
-        return None
+    def lesson_items(self, lesson):
+        """P1 (1): the IDs of the existing items of this plan that the lesson names in `concerns` as `plans:<ID>` (LEARN always names them there)."""
+        return phasedoc.lesson_concerns(lesson["it"], TOKEN, self.old_items)
 
-    def lesson_kind(self, lesson):
-        """The kind of the item of this document that the row a decision is about is or changes, as HUB's independent checker reads it (so that the two agree):
-        the lesson's own row while it waits (a decision on it changes it or takes it away), else the item its `concerns` entry `plans:<ID>` names, else none:
-        where there is none, an entry that asks for a kind is not matched."""
-        if lesson["st"] == "proposed" and lesson.get("item"):
-            return lesson["item"]["kind"]
-        for entry in lesson["it"].get("concerns") or []:
-            if isinstance(entry, str) and entry.split(":", 1)[0] == TOKEN and entry.split(":", 1)[-1] in self.old_items:
-                return self.old_items[entry.split(":", 1)[-1]]["kind"]
-        return None
+    def lesson_kinds(self, lesson):
+        """P1: the kinds of the existing items the lesson concerns; failing that (2) the kind of the row the lesson is while it waits (a decision on it changes
+        it or takes it away), as HUB's checker reads it. None found: an entry that gives a kind does not fit."""
+        found = [self.old_items[i]["kind"] for i in self.lesson_items(lesson)]
+        if not found and lesson["st"] == "proposed" and lesson.get("item"):
+            found = [lesson["item"]["kind"]]
+        return found
 
     @staticmethod
     def lesson_change(lesson):
@@ -1782,29 +1770,36 @@ class Builder:
                 causes[ident] = [by, self.lesson_cause(lesson)]
 
     def same_item(self, final):
-        """Revision 6: two or more of this module's rows that came from lessons (waiting, or applied in this document) and concern the same item each
-        carry a `beside` row `Also about this item` naming the others (ID and text), and the document holds ONE gap for a person with their IDs. Nothing
-        is chosen between them and deciding one does not decide the other."""
+        """Revision 6 (patch 1, P3, P4): the rows of this document that came from lessons (waiting, applied in this document, or applied earlier and still
+        carried) and concern the same existing item each carry (and the existing item they are about carries, one for each of them) a `beside` row `Also about this item` `{label, id, text}` naming the others (the ID of the other
+        row in THIS document and its text, no `input`), made afresh for every document and never carried; the document holds ONE gap for a person with the row
+        IDs, only while at least one of them still waits. PLANS chooses none; deciding one does not decide the other."""
+        for ident, item in list(final.items()):          # never carried from an earlier document
+            if any(r.get("label") == ALSO for r in item.get("beside") or []):
+                kept = [r for r in item["beside"] if r.get("label") != ALSO]
+                final[ident] = {k: v for k, v in item.items() if k != "beside"} | ({"beside": kept} if kept else {})
         about = {}
         for lesson in self.lessons:
-            ident, item = lesson.get("id"), self.lesson_item(lesson)
-            if ident in final and item is not None and (lesson["st"] == "proposed" or lesson["done"] == "applied"):
-                about.setdefault(item, []).append(lesson)
+            ident = lesson.get("id")
+            # only rows both checkers can find in this document: a `proposed` row, or the item a `changes` row is about (an earlier-applied row that is merely
+            # carried is neither, and the checkers refuse an id that is not one of them: P4 asks for it, P3's check refuses it)
+            if ident in final and (lesson["st"] == "proposed" or lesson["done"] == "applied"):
+                for item in self.lesson_items(lesson):
+                    about.setdefault(item, []).append(lesson)
         about = {item: rows for item, rows in about.items() if len(rows) > 1}
-        ours = {lesson["id"] for lesson in self.lessons if lesson.get("id") in final}
-        for ident in ours:                               # what an earlier document said is said again from what is handed in now
-            kept = [r for r in final[ident].get("beside", []) if r.get("label") != ALSO]
-            if kept != final[ident].get("beside", []):
-                final[ident] = {**final[ident], **({"beside": kept} if kept else {})}
-                if not kept:
-                    final[ident].pop("beside", None)
+        for item, rows in about.items():                 # the item they are about sees each of them too (HUB's kit looks for it there)
+            if item in final:
+                named = [{"label": ALSO, "id": o["id"], "text": self.ctx.text(final[o["id"]]["text"], o["inp"].name, 200)} for o in rows]
+                final[item] = {**final[item], "beside": [*final[item].get("beside", []), *named]}
         for rows in about.values():
             for lesson in rows:
-                named = [{"label": ALSO, "text": self.ctx.text(f"{o['id']}: {final[o['id']]['text']}", lesson["inp"].name, 200),
-                          "input": o["inp"].sha256, "id": o["it"]["id"]} for o in rows if o is not lesson]
-                final[lesson["id"]] = {**final[lesson["id"]], "beside": [*final[lesson["id"]].get("beside", []), *named]}
-        if about:
-            ids = sorted(l["id"] for rows in about.values() for l in rows)
+                named = [{"label": ALSO, "id": o["id"], "text": self.ctx.text(final[o["id"]]["text"], lesson["inp"].name, 200)}
+                         for o in rows if o is not lesson]
+                have = {(r["id"]) for r in final[lesson["id"]].get("beside", []) if r.get("label") == ALSO}
+                final[lesson["id"]] = {**final[lesson["id"]], "beside": [*final[lesson["id"]].get("beside", []), *(n for n in named if n["id"] not in have)]}
+        waiting = [l["id"] for rows in about.values() for l in rows if l["st"] == "proposed"]
+        if waiting:
+            ids = sorted({l["id"] for rows in about.values() for l in rows})
             self.ctx.gap("GAP-same-item", SAME_ITEM, "decide which of them is wanted, if more than one: deciding one does not decide the other", "person", items=ids)
 
     def new_id(self, kind, used):
