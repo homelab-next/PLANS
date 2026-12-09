@@ -72,7 +72,7 @@ hash and counts for nothing against a plan that changed.
 
 ## PLANS as a phase
 
-`plans phase [INPUT...]` hands back ONE Markdown document (family contract part 17, revision 4, held in `docs/contract-17.md`): a
+`plans phase [INPUT...]` hands back ONE Markdown document (family contract part 17, revision 5, patch 1, held in `docs/contract-17.md`): a
 course of action for the goals handed in. PLANS is third in the main loop, after Strat2Task and GOALS; the hub (or an agent, or a person)
 hands it the goals and the catalogue snapshots of the other libraries, and the plan says which library item to carry out toward each goal
 and which module to hand each step to next (HUNT, CLEAR, HARDEN, ASSESS, DETECT, DISSECT, ASQ, PUBLISH; EVAL for a measure to record).
@@ -95,8 +95,9 @@ newer or older than the one revised; it is built from, never `unused`, and what 
 
 Read the plan from the top: each goal is a heading (its own words, then its ID in brackets); under it each step reads `<title> (<token>:<id>)` and
 the table says the module, the role (from the Strat2Task document, when it is handed in), the order and what deferred it; the reason to hand a step
-on is the line under the table. A step whose latest record says done is listed apart under `*Already done by record*`: the lane wins, the step's
-own item is not edited. A step a person rejected stays rejected, and its goal still naming it is a question for a person, not a new step. Work a
+on is the line under the table. A step whose latest record says `done` or `done-differently` is listed apart under `*Already done by record*` (what
+differed is beside it) and one that says `not-applicable` under `*Not applicable by record*`; `partly` and `not-done` stay planned. The lane wins,
+the step's own item is not edited. A step a person rejected stays rejected, and its goal still naming it is a question for a person, not a new step. Work a
 person wrote by hand (`plans-item/1` records in a folder) is ranked with the rest, marked `From` `hand-written`, and a limit the owner wrote in a
 plain text becomes one only through a proposal a person took.
 
@@ -111,11 +112,14 @@ plans outcome new --library plans --item STEP-0001   # the blank outcome form to
 
 The inputs are a GOALS document, catalogue snapshots (`--catalogue FILE`, or as inputs), `plans-limits/1` records (what is on hand, a cap of
 steps per goal, exclusions, waits, an order, the ranking of a goal), `plans-criteria/1` (used with `--criteria ID`), outcomes and an EVAL
-ledger (laid `beside` a step: they never edit it), a LEARN document (a lesson addressed to `plans` by its key `for` is a proposed step that waits
-for a person), decisions, a Strat2Task document (the role of each step; without it the plan says so in one gap), PATH's answers, the owner's text
+ledger (laid `beside` a step: they never edit it), a LEARN document (every item addressed to `plans` by its key `for`, whatever its state, is read: it
+becomes PLANS's own `proposed` row under "Needs a person", caused by the lesson; a person's decision about the lesson item, or about that row, applies
+it where PLANS knows how, or rejects it; a model's counts for nothing; a LEARN document that holds nothing for `plans` is one row
+`none-for-this-module`), decisions, a Strat2Task document (the role of each step; without it the plan says so in one gap), PATH's answers, the owner's text
 with the proposals a person took, and `plans-item/1` work records. A catalogue snapshot is read whole (up to 16 MiB), as an input. With `--out`,
 an answer obtained by `--ask` is saved beside the document as `<document>.answer-<asked id>.json`; handed in again with no command it gives the same
-bytes. The record commands below stay as they were.
+bytes. `plans outcome new DOCUMENT ITEM` and `plans issue new DOCUMENT [ITEM]` fill the item, its hash, the document's hash and a ready `id` in
+from the document (`--library --item --sha256` says the same by hand); `plans phase --help` prints usage. The record commands below stay as they were.
 
 ## The records
 

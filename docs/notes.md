@@ -239,3 +239,82 @@ Lines of each example (the whole text, the data block is one line) and counts of
 (3, 0, 2). Cycle 2 (revise) carries 9 of the 10 items of cycle 1 with the same hash (the done hunt step among them: only its lane changed); 3 of the 9
 are retired because GOALS retired their goal; the record step changes (its deferral is freed, cause `outcome`) and one step is added (the lesson's, once a
 person took it); `changes` is exactly those 5 rows. 483 tests (448 before).
+
+## Following revision 5 (patch 1)
+
+PLANS follows part 17 revision 5, patch 1 (`part17_revision: 5`, `part17_patch: 1`; `phase.kinds` says `step` and `collection` act, `limit` does not, equal
+to HUB's registry): the seven spine files, HUB's `registry.toml` and `contract-17.md` are HUB's again, byte for byte (only the import paths differ in
+HUB's own copy, and there is no difference in the files), and the equality tests are kept. They were written after the walk of
+one story through the five real libraries (HUB's `tests/loop/REPORT.md`), whose misfits 1, 5, 6, 7 and 8 and the reading in (e) are what this is about.
+The walk was run again (`tests/loop/run_loop.py --out <folder>`, read only, the five libraries as processes): see "The loop, walked again" below.
+
+### What changed
+
+- **A lesson reaches PLANS (E1; misfit 1).** `Builder.lessons_early` and `lessons_late` read every item of a handed-in document of another module that
+  carries `for` = `plans`, whatever its state (a `retired` one is withdrawn: nothing is proposed), by the spine's own `phasedoc._lessons_for` (a document
+  with no `for` anywhere is still read by the shown label `For`). Each lesson is PLANS's own `proposed` row, cause `{kind: lesson, input, id, name}`, and
+  an item in state `proposed` (a `limit` where the words say `Add to the prerequisites of`, else a `step`; `detail` `lesson:<library>:<ID>:<12 hex digits
+  of its hash>`), with its ID reserved at once so that a person can decide on the row as well as on the lesson. A person's decision about the lesson
+  (library `learn`, its ID and its hash: what `hub decision new` writes) or about PLANS's own row accepts or rejects it. An accept applies the two
+  wordings LEARN really writes: `Add to the prerequisites of <step>: <what>` makes the limit `<step> waits for: <what>` (and where `<what>` names other
+  steps, orders the step after them), `Plan first, before <step>: <what>` makes a new step (`From` `lesson`) ordered before the step, in its goal.
+  Anything else, `Reword <step>` included, stays waiting and says `accepted, and this module does not know how to apply it: a person edits the input`
+  (the lesson and the decision are `nothing-to-change`). A reject retires the item, removes the row and is not proposed again while the lesson's hash is
+  unchanged. A `model:` or `persona:` decision is `counts-for-nothing`, `unused` with `fault: false`, and the row stays. One `read` row for each lesson
+  (each copy of it, where a view and the full document are both handed in), one `none-for-this-module` for a LEARN document that holds nothing for
+  PLANS; a LEARN document with a lesson is never `unused`. An item that is applied RESTS ON THE DECISION: HUB's checker refuses an item that is not
+  `proposed` and rests on an upstream item that is only proposed ("never relied on", 17.8), and a lesson in LEARN's own document is always `proposed`.
+- **What "done" means (E6; misfit 7).** `done` and `done-differently` put the step under `Already done by record`, `not-applicable` under `Not applicable
+  by record`; `partly` and `not-done` stay planned with the record beside them. A step in a lane does not hold a slot of the cap and is not planned again
+  by a plan that supersedes. No hash changes.
+- **A carried item (E7; misfit 6).** `not_carried` lists no item whose ID appears again in the document (the limits of a superseding plan).
+- **One row for noise (E5; misfit 8).** Rows set aside for the same reason (outcomes, issues, ledgers, folders, catalogues) are one `unused` row
+  `{name: "8 outcomes", count, names: the first five, sorted}`; the same gap for several goals (`nomeasure`, `notarget`, `concerns`, `words`, `nostep`, `aligns`)
+  is one gap `GAP-<key>` with `items`; one goal alone keeps its own gap and words, so no earlier text changed. An `unused` row names a folder member by its path.
+- **Layout 4.1 (misfit 5).** The spine prints each table's line under that table, lists a proposed child once, and allows a heading of 160 characters; the
+  heading is the goal's words, whole, and its ID in brackets (the cutting with `...` is kept only for a goal whose words and ID pass 160).
+- **Forms (E9), help and catalogues (E8).** `plans outcome new DOCUMENT ITEM` and `plans issue new DOCUMENT [ITEM]` fill the item, its hash, the
+  document's and a ready `id` in (a `limit` gets the first comment line); `--library --item --sha256` still works. `plans phase --help` exits 0 and a
+  catalogue is a positional input: the kit passes `a-catalogue-is-an-input`, `phase-help-works` and both lesson rules.
+- **A catalogue with no hash.** The kit's own invented snapshot carries no `content_sha256`; PLANS used to call any snapshot it could not believe a
+  fault (exit 3). Now only a snapshot that says what it is made of and is wrong is a fault (the existing test holds that); one with no hash is `unused`
+  with `fault: false`, and `GAP-nocat-<token>` says the one handed in cannot be used.
+- **Tests that said the old thing.** Changed, each because the contract moved and not to make a test pass: the spine says revision 5, patch 1; the heading
+  test (`60` is `160`, and the long goal now needs 160+ characters to be cut); the test that pinned the one disagreement of HUB's two checkers about an
+  answer asked for (HUB 4.1 E1 fixed it: both accept); the copy of GOALS's cycle-2 example (the sibling's file changed). The examples are regenerated.
+
+### The loop, walked again
+
+`run_loop.py` asserts that `outcome new` leaves a `# id = ""` line to uncomment; every form of PLANS now fills the id in (E9), so the walk was run through
+a copy of the script's source with that one assertion skipped (HUB is unchanged). Read in PLANS's cycle-2 document (`PLANS_20261222T110000Z.md`): LEARN's
+proposal for `plans` (`PRP-0001`, state `proposed`, "Add to the prerequisites of STEP-0001: There is no runbook for removing a scheduled task.") is
+read; the owner's decision (made on the hub's own form) makes `LIM-0005`, "STEP-0001 waits for: There is no runbook for removing a scheduled task.",
+`changes` row `LIM-0005 added`, cause `{kind: decision, id: dec-c2-owner}`, `also` `{kind: lesson, id: PRP-0001}`; the model's decision (about a lead)
+is `read` `counts-for-nothing`, `unused` with `fault: false`, and its row stays; HUB's checker, alone and with the inputs, finds no problem in the three
+plans of the walk. The loop closes.
+
+### What is still awkward
+
+- **Every lead and every look is a row too.** The contract reads every item of LEARN's document that is `for` `plans`, and LEARN addresses its
+  leads ("Look into STEP-0001 of plans.") and its looks to `plans` as well as its proposals. So the cycle-2 plan of the walk has ten `proposed`
+  rows under "Needs a person", seven leads and three looks, none of which any wording of LEARN's tells PLANS how to apply; the plan grows from 139 to 201 lines
+  (cycle 3 from 125 to 170). Only reported, nothing is cut. A way out is LEARN's or the contract's: address only proposals to a module.
+- **Only two wordings are applied**, and only to a step that is current in the earlier plan: a lesson that names a step PLANS does not have (LEARN's own
+  example names `PLN-0004`) stays waiting with the message. `<what>` of a prerequisite is LEARN's issue text, not a step title, so the new step of
+  `Plan first` has that text as its words (the lesson's whole sentence).
+- **An applied lesson not handed in again** is carried as it was (not handed in is not taken back): a step of a lesson is then not ranked again,
+  and so does not follow a changed goal, until LEARN's document is handed in once more. A plan that supersedes carries the same rows as they were.
+- **The decision on PLANS's own row** needs the row's ID in a plan that was made; in the same run the ID is known because it is reserved before any new
+  step is numbered, so the number of an ordinary new step is now after those of the lessons.
+- **Lessons in two LEARN documents.** The newest copy (by `made_at`, then hash) says the lesson's state; every copy has its `read` row.
+- **A merged gap loses its goal's words.** `GAP-nomeasure` says `goals have no measure` and lists the goals; one goal alone keeps the old sentence.
+- **The hub's loop runner and the filled-in id** (above).
+- **A heading over 160** is still cut with `...` (a goal of 200 characters and an ID); the contract has no way for it.
+
+### Numbers
+
+Lines of each example (the whole text, the data block is one line), current steps, gaps, assumptions, and screens of sections 1 to 5 (the legend not
+counted): complete 84 (6, 0, 2; 2), cycle-2 152 (3, 0, 2; 3), degraded 93 (5, 7, 3; 3), path 105 (6, 5, 3; 3), incorporate-a 74 (4, 3, 2; 2),
+incorporate-b 72 (3, 3, 2; 2), incorporate 94 (5, 3, 2; 2), supersede 91 (3, 0, 2; 2). Cycle 2 grew from 128 to 152 lines because it now holds a second
+LEARN document, a person's accept, a model's decision and the rows of two lessons. `planslib/phase.py` is 1,886 lines (1,577 before), `planslib/phasecmd.py`
+209. The loop's PLANS documents: 107, 201 and 170 lines (107, 139 and 125 before). 505 tests (483 before), 22 of them in `tests/test_phase_rev5.py`.

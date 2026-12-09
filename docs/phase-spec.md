@@ -1,7 +1,7 @@
 # Phase spec: what `phase` does in this module
 
 Date: 2026-12-08. It applies part 17 of the family contract (the phase-document contract, held in the HUB repository as
-`docs/contract-17.md`, revision 4) to this module. Schema first: the "complete input" is the automated case; anything
+`docs/contract-17.md`, revision 5, patch 1) to this module. Schema first: the "complete input" is the automated case; anything
 less is an honest best effort that states its assumptions and gaps. The module prepares; a person or an agent acts and
 decides.
 
@@ -80,10 +80,11 @@ three steps per goal at a time" defers the rest, and each deferred step says whi
 ## Where we are
 
 Outcomes and ledger rows handed in are laid beside the step they concern (`beside`). They never edit a step.
-A step whose latest record says `done` is listed under the lane "Already done by record" and is not ranked again, so
+A step whose latest record says `done` or `done-differently` is listed under the lane "Already done by record" (the difference is beside it) and
+one that says `not-applicable` under "Not applicable by record" (no work is owed); neither is ranked again, so
 the cap it held is free for a deferred step (that step changes, its cause is the outcome). The step's own item is not
-edited, recommendation included: the lane wins. The plan is for what remains. A step with no record is planned. `partly` and `done-differently` are planned, with what was
-recorded beside them.
+edited, recommendation included: the lane wins. The plan is for what remains. A step with no record is planned. `partly` and `not-done` are planned, with what was
+recorded beside them (revision 5, E6).
 
 ## Three modes
 
@@ -126,3 +127,16 @@ is a valid input: its items are limits, criteria and steps a person wrote by han
   are as `docs/phase-document.md` says; this file says what the module is for, that one says what it hands back.
 - A limit the owner wrote in plain text is shown and never applied: only a `plans-limits/1` record changes the cap, the order, the waits or the ranking.
 - A step a person rejected is not made again when its goal is derived again; the owner is asked to decide again.
+
+## Revision 5
+
+- **A lesson reaches the module it is for (E1).** Every item of a handed-in document that carries `for` = `plans`, whatever its state, is read; each is
+  PLANS's own `proposed` row caused by the lesson, and nothing is applied by PLANS itself. A person's decision (about the lesson item, or about the row)
+  accepts or rejects it: an accept of `Add to the prerequisites of <step>: <what>` makes a limit `<step> waits for: <what>`, of `Plan first, before
+  <step>: <what>` a new step ordered before it, and of anything else (`Reword ...`) leaves the row waiting with the words `accepted, and this module
+  does not know how to apply it: a person edits the input`. A reject removes the row and it is not proposed again while the lesson's hash is
+  unchanged; a model's decision counts for nothing. See `docs/phase-document.md`, "Lessons that arrive".
+- **What done means (E6)**, **a carried item (E7)**: a plan that supersedes lists no item that appears again under the same ID in `not_carried`.
+- **One row for rows that say the same (E5)**: inputs set aside for one reason are one `unused` row with `count` and `names`; gaps with the same wording
+  about several goals are one gap with `items`.
+- **Layout (4.1)**: a goal's heading is its words, whole, and its ID in brackets (up to 160 characters); the line under a table is under that table.
