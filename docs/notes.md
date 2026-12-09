@@ -341,3 +341,8 @@ Everything about `asks: change` lessons is as built: an accept applies, a reject
   attention` (seven leads, three looks); the owner's accept of the first proposal makes `LIM-0005` (cause the decision, the lesson in `also`), the model's counts
   for nothing; cycle 3 is 144 lines; the replay is byte-identical. The one decision about another module (the confirmation of `T-07`) is one `unused` row, as before;
   it would be a counted row from two. Only reported: nothing was cut.
+
+## What is pinned to the hub
+
+The spine code is held byte-equal to HUB's; `registry.toml` is a consistent part of HUB's (every entry it holds equals HUB's, HUB may hold more); `contract-17.md` equals HUB's while both report the same `part17_revision` and `part17_patch`.
+No other HUB document is copied: see HUB's `docs/adopting.md`, section 10 "What a library pins, and what it does not".
