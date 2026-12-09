@@ -1614,7 +1614,7 @@ class Builder:
         """One decision of a person about a lesson, in the order they were made (E1 (c), (d))."""
         ctx = self.ctx
         mark = {"kind": "decision", "input": dinp.sha256, "id": rec["id"]}
-        ok, why, entry = self.counted(rec, None, self.lesson_change(lesson), (lesson.get("item") or {}).get("kind"))
+        ok, why, entry = self.counted(rec, None, self.lesson_change(lesson), self.lesson_kind(lesson))
         self.used.add(dinp.sha256)
         if not ok:
             ctx.skip(dinp, "counts for nothing: " + why, False)
@@ -1670,6 +1670,17 @@ class Builder:
         for row in it.get("shown") or []:
             if isinstance(row, dict) and row.get("label") == "About" and row.get("text") in self.old_items:
                 return row["text"]
+        return None
+
+    def lesson_kind(self, lesson):
+        """The kind of the item of this document that the row a decision is about is or changes, as HUB's independent checker reads it (so that the two agree):
+        the lesson's own row while it waits (a decision on it changes it or takes it away), else the item its `concerns` entry `plans:<ID>` names, else none:
+        where there is none, an entry that asks for a kind is not matched."""
+        if lesson["st"] == "proposed" and lesson.get("item"):
+            return lesson["item"]["kind"]
+        for entry in lesson["it"].get("concerns") or []:
+            if isinstance(entry, str) and entry.split(":", 1)[0] == TOKEN and entry.split(":", 1)[-1] in self.old_items:
+                return self.old_items[entry.split(":", 1)[-1]]["kind"]
         return None
 
     @staticmethod
@@ -1746,8 +1757,8 @@ class Builder:
             if st == "withdrawn":
                 continue
             if st == "current":
-                if old is not None and not any(s.key == key for s in self.specs):
-                    final[old["id"]] = old
+                if old is not None and not any(s.key == key for s in self.specs) and not self.superseded:
+                    final[old["id"]] = old           # a plan that supersedes carries nothing verbatim: what rests on the old plan is left out and said under not_carried
                 continue
             ident, new = lesson["id"], lesson["item"] if old is None else self.proposed_item(lesson)
             used.add(ident)

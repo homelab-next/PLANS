@@ -32,10 +32,11 @@ def lesson_doc(folder, rows, name="LEARN_20261216T090000Z.md"):
     return write(folder, name, phasedoc.render(data)), data
 
 
-def authority(folder, name="authority", issued_by="person:owner", from_level="routine", restraint=None, actions=True, what="Accept a lesson that adds a prerequisite"):
+def authority(folder, name="authority", issued_by="person:owner", from_level="routine", restraint=None, actions=True, what="Accept a lesson that adds a prerequisite",
+              kind="limit", change="add-prerequisite"):
     """(the list's path, the level record's path, the list's hash): one action, accept, `plans`, kind limit, change add-prerequisite, role loop-manager; a prerequisite is a limit item of the plan."""
     listed = {"schema": "hub-actions/1", "id": "ACTIONS-0001", "issued_by": issued_by, "made_at": "2026-12-01T09:00:00Z", "levels": ["routine", "raised"],
-              "action": [{"id": "ACT-01", "what": what, "decision": "accept", "library": "plans", "about_kind": "limit", "change": "add-prerequisite",
+              "action": [{"id": "ACT-01", "what": what, "decision": "accept", "library": "plans", "about_kind": kind, "change": change,
                           "role": "loop-manager", "from_level": from_level, "tell": "now", "checked_by": "hub decide check"}] if actions else []}
     if restraint:
         listed["restraint"] = [{"id": "RST-01", "what": restraint, "library": "*", "never": True, "checked_by": "hub decide check"}]
@@ -185,6 +186,29 @@ class Delegated(Base5):
         self.assertEqual([r for r in data["read"] if r["kind"] == "decision"], [])
         self.assertEqual({b["name"] for b in data["built_from"]} - {b["name"] for b in plain["built_from"]}, {"actions.json", "level.json"})
         self.assertEqual(plain["items"], data["items"])
+
+
+class Superseding(Base5):
+    def test_a_step_a_decision_made_is_not_carried_by_a_plan_that_supersedes_when_its_goal_is_gone_and_is_said_under_not_carried(self):
+        """A plan that supersedes carries nothing verbatim: a step planned first on a delegate's accept, whose goal no GOALS document now names, rests on the
+        old goals document, which is not handed in; it is left out and listed, and the document passes both checkers."""
+        learn, doc = lesson_doc(self.d, [("PRP-0001", self.texts[1], "plan-first", self.t2["id"])])
+        listed, level, sha = authority(self.d, "plan-first", kind="step", change="plan-first")
+        dec = delegate(self.d, doc["items"][0], sha)
+        second, _ = self.cycle2(learn, listed, level, dec)
+        first = [i for i in second["items"] if i["kind"] == "step" and i["text"].startswith("Plan first")]
+        self.assertEqual(len(first), 1)
+        later = as_file(self.d, second, "PLANS_20261221T090000Z.md")
+        g2 = k.goals_doc(self.d, [{"id": "GOAL-LOE-0002-E-01", "concerns": ["hunt:T1"]}], name="GOALS_20261222T090000Z.md", made_at="2026-12-22T09:00:00Z")
+        paths = [later, g2, self.cat, learn, listed, level, dec]
+        _, data, out, err = self.phase(*paths, "--supersede", at="2026-12-23T09:00:00Z")
+        self.assertIsNotNone(data, err)
+        k.hub_check(self, out, paths, name="PLANS_20261223T090000Z.md")
+        self.assertNotIn(first[0]["id"], [i["id"] for i in data["items"]])
+        self.assertIn(first[0]["id"], [r["item"] for r in data["not_carried"]])
+        # the decision is handed in again and no row of this document is the lesson's: the kind of the item is not known, and an entry that asks for
+        # a kind is not matched (17.4), as HUB's checker reads it
+        self.assertEqual(dict(read_of(data, "decision")), {"dec-d": "counts-for-nothing"})
 
 
 if __name__ == "__main__":

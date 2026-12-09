@@ -354,8 +354,9 @@ PLANS follows part 17 revision 6, patch 0 (`part17_revision: 6`, `part17_patch: 
 `records.counts(decision, {library, kind, change}, inputs)` and nothing else; the `read` row of one that counts under an entry carries `under`; the `changes` row
 cites the decision and has the lesson and `{record, <list>, <entry>}` in `also`; a list and a level are marked used, never `unused`; `Builder.same_item` puts the
 `Also about this item` rows and the one gap. Choices made where the text left room: (1) the kind a lesson's decision is asked about is the kind of the row the
-lesson is (a prerequisite is a `limit`), the same as HUB's independent checker reads it, although the worked example of HUB's `adopting.md` section 11 says
-`step`; (2) the item a row concerns for the same-item rule is the step its wording names, else its `concerns` entry `plans:<ID>`, else its `About` row (LEARN's real
+lesson is while it waits (a prerequisite is a `limit`), else the kind of the item its `concerns` entry `plans:<ID>` names, else none (an entry that asks for a kind is
+then not matched, so a delegate's decision handed in again in a later cycle, when no row of the document is the lesson, counts for nothing): this is how HUB's
+independent checker reads it, although the worked example of HUB's `adopting.md` section 11 says `step` for a prerequisite; (2) the item a row concerns for the same-item rule is the step its wording names, else its `concerns` entry `plans:<ID>`, else its `About` row (LEARN's real
 retire proposal has only the `About` row); (3) only rows from lessons count for the rule, not a limit taken from the owner's words by a `phase-proposal/1`;
 (4) a decision whose `as_role` is no token is not whole: PLANS lists it `unused` with `fault: true` and HUB's independent checker expects `fault: false` and a
 `read` row, so the one test of that case does not use the checker. A document made with no list is byte-identical to what 0.1.0 wrote except the version in its
@@ -363,3 +364,6 @@ header and the hashes that follow from it; the one other difference is the reaso
 The kit passes all its rules; `a-saved-answer-replays-exactly` is `not run` without `--ask` words, `a-view-is-not-a-case-document` has no view, and
 `rows-about-the-same-item-are-named-beside-each-other` finds no two rows with an `item` (PLANS's rows are new items) and passes with its note. Tests: 11 new in
 `tests/test_phase_rev6.py`.
+A second finding, found by HUB's loop test `test_the_plans_documents_pass_both_checkers_with_their_inputs` (plans-3, the supersede run): a plan that supersedes
+carried verbatim a step an earlier decision had planned first, resting on the old GOALS document that is not handed in. It is now left out and listed under
+`not_carried` (`no-longer-serves-a-goal`) when no spec makes it again; a person's accept did the same before, the walk only never exercised it.
