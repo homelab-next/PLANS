@@ -377,10 +377,8 @@ gone, LEARN being changed to always name the step in `concerns` (P2). A lesson t
 on each row and, because HUB's kit looks for them there, on the existing item the rows are about. (P5, P6) every reason is the rule's, word for word; a decision
 `records.problems` faults is `unused` with `fault: true` and no `read` row (HUB's checker now agrees, so that test uses it). (P7) a decision whose lesson is not handed in
 is not asked of `counts`.
-Choices where the text conflicts: P4 asks that a row applied earlier and still carried be named too, but both checkers accept an `Also about this item` id only if it is a
-`proposed` row or the item of a `changes` row of the document, and refuse a merely carried one. PLANS names the rows both checkers can find (waiting, or applied in
-this document); a carried limit beside a waiting retire proposal is named in no document, and there is no gap while one row alone waits. Also found: HUB's independent
+P4 was narrowed by HUB the same day (`docs/revision-6.md`, "Patch 1, corrected the same day"): the rows beside each other are those waiting or applied in THIS document; a row applied earlier and only carried is not named (both checkers accept an `Also about this item` id only for a `proposed` row or the item of a `changes` row), and a lesson accepted in one cycle and a proposal about the same item in a later one are not named beside each other. PLANS does exactly that, putting the rows on the concerned item and on each row.
+Also found: HUB's independent
 checker (`lint._known_items`) tests `leaf.kind == "document"` where its leaves say `phase-document`, so it never reads the superseded plan's items as known (the supersede
-test uses an entry with no `about_kind` for that reason). The shipped GOALS and Strat2Task copies were refreshed from the GOALS repository's working tree (last commit
-69fa063, tree not clean). A document made with no list differs from the last commit only in the version line and the hashes that follow from it.
+test uses an entry with no `about_kind` for that reason). The shipped GOALS and Strat2Task copies were refreshed from the GOALS repository's working tree (GOALS 0a07535, Strat2Task c832312, both clean; unchanged). A document made with no list differs from the last commit only in the version line and the hashes that follow from it.
 
