@@ -318,3 +318,26 @@ counted): complete 84 (6, 0, 2; 2), cycle-2 152 (3, 0, 2; 3), degraded 93 (5, 7,
 incorporate-b 72 (3, 3, 2; 2), incorporate 94 (5, 3, 2; 2), supersede 91 (3, 0, 2; 2). Cycle 2 grew from 128 to 152 lines because it now holds a second
 LEARN document, a person's accept, a model's decision and the rows of two lessons. `planslib/phase.py` is 1,886 lines (1,577 before), `planslib/phasecmd.py`
 209. The loop's PLANS documents: 107, 201 and 170 lines (107, 139 and 125 before). 505 tests (483 before), 22 of them in `tests/test_phase_rev5.py`.
+
+## Following patch 5.2
+
+PLANS follows part 17 patch 5.2 (`part17_revision: 5`, `part17_patch: 2`): the seven spine files, `registry.toml` and `contract-17.md` are HUB's again (byte for
+byte; the equality tests are kept). What changed in the library: an item `for` `plans` becomes PLANS's own `proposed` row only when it carries `asks: change`
+(`Builder.lessons_early` splits what `phasedoc.asks_of` calls attention off at once); the others are one `read` row `noted` with `from` and `text` and a line under
+`### For your attention` (the spine derives and prints it), plus ONE assumption when any had no `asks`; a decision about such an item is `read`
+`nothing-to-change` (`counts-for-nothing` for a model) and is consumed; the decisions about another module's items are one `unused` row (`count`, `names`).
+Everything about `asks: change` lessons is as built: an accept applies, a reject removes the row, a model's decision counts for nothing.
+
+- **Tests.** The helpers that write LEARN-shaped documents now write `asks: change` (the contract moved, the assertions did not); the spine tests say patch 2;
+  `tests/test_phase_rev52.py` is new (6 tests: the noted row and the line, no `asks` and one assumption, a proposal with no `asks` is not proposed, a decision about
+  an attention item, the closing case with a person's accept making the limit with the decision as cause and the lesson in `also`, the one `unused` row).
+  The documents of that file are judged by HUB's independent checker. 511 tests (505 before).
+- **Examples.** `inputs/learn/` stays GOALS's copy (held equal where GOALS is beside); the generator makes `inputs/derived/LEARN_20261216T090000Z.md` from it with
+  `asks: change` on its two proposals and one lead (`LED-0003`) that asks for attention, and the cycle-2 example hands that one in: the lead is shown under
+  `### For your attention`. Cycle 2 is 157 lines (152 before); the other examples are unchanged. HUB's independent checker, alone, with the inputs and with the
+  registry, and the whole kit (`an-item-for-attention-is-not-a-decision` included) find nothing.
+- **The loop, walked again** (`tests/loop/run_loop.py --out <folder>`, read only, LEARN already writing `asks`): the cycle-2 plan is 189 lines (it was 206), and
+  "Needs a person" holds 11 rows as before, but one is a `Take or leave` row (LEARN's second proposal, `STEP-0010`) and ten are lines under `### For your
+  attention` (seven leads, three looks); the owner's accept of the first proposal makes `LIM-0005` (cause the decision, the lesson in `also`), the model's counts
+  for nothing; cycle 3 is 144 lines; the replay is byte-identical. The one decision about another module (the confirmation of `T-07`) is one `unused` row, as before;
+  it would be a counted row from two. Only reported: nothing was cut.

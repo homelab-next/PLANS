@@ -57,6 +57,18 @@ def toml_outcome(ident, step, sha, result, what, made_at):
     return "\n".join(lines) + "\n"
 
 
+def asking_learn(shipped):
+    """GOALS's shipped LEARN-shaped document as LEARN writes it from patch 5.2: `asks: change` on its proposals and one lead that asks for attention
+    (invented). Re-sealed; the copy in `inputs/learn` is held equal to GOALS's and is not the one handed in."""
+    data = phasedoc.parse(shipped)[0]
+    data = {k: v for k, v in data.items() if k not in ("sha256", "text_sha256")}
+    data["items"] = [{**{k: v for k, v in i.items() if k != "sha256"}, "asks": "change"} for i in data["items"]]
+    data["items"].append({"asks": "attention", "carried": True, "for": "plans", "id": "LED-0003", "kind": "lead", "rests_on": [], "state": "current",
+                          "text": "Look at how often the weekly check of the scheduled tasks list is really made."})
+    data["headline"] = "Two proposals and a lead; one proposal is for goals."
+    return phasedoc.render(phasedoc.prepare(data)[0])
+
+
 def toml_decision(ident, item, sha, made_at):
     return "\n".join(['schema = "phase-decision/1"', f'id = "{ident}"', 'decision = "accept"', 'by = "person:a.rivera"', f'made_at = "{made_at}"',
                       "", "[about]", 'library = "plans"', f'item = "{item}"', f'item_sha256 = "{sha}"', f'proposal = "{item}"']) + "\n"
@@ -64,7 +76,7 @@ def toml_decision(ident, item, sha, made_at):
 
 def lessons_document(texts, made_at="2026-12-17T09:00:00Z"):
     """A LEARN-shaped document (invented): proposals addressed to plans, in state `proposed` as LEARN writes them, in the words LEARN writes them in."""
-    rows = [{"carried": True, "id": f"PRP-{n:04d}", "kind": "proposal", "state": "proposed", "text": text, "rests_on": [], "for": "plans"}
+    rows = [{"carried": True, "id": f"PRP-{n:04d}", "kind": "proposal", "state": "proposed", "text": text, "rests_on": [], "for": "plans", "asks": "change"}
             for n, text in enumerate(texts, 3)]
     data = {"library": "learn", "version": "0.1.0", "case": CASE, "made_at": made_at, "headline": "Two proposals for plans wait for a person.",
             "built_from": [], "revised_from": None, "items": rows, "assumptions": [], "gaps": [], "changes": [], "proposed": [], "asked": [], "answers": [],
@@ -101,6 +113,8 @@ def make(root):
     limits, ledger, learn = inp / "limits.toml", inp / "ledger.toml", inp / "learn" / "LEARN_20261216T090000Z.md"
     (derived / "GOALS_20261212T120000Z.md").write_text(variant_goals(goals1.read_text(encoding="utf-8")), encoding="utf-8")
     variant = derived / "GOALS_20261212T120000Z.md"
+    (derived / "LEARN_20261216T090000Z.md").write_text(asking_learn(learn.read_text(encoding="utf-8")), encoding="utf-8")
+    learn = derived / "LEARN_20261216T090000Z.md"
 
     runs = []
 

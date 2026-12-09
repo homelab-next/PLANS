@@ -72,7 +72,7 @@ hash and counts for nothing against a plan that changed.
 
 ## PLANS as a phase
 
-`plans phase [INPUT...]` hands back ONE Markdown document (family contract part 17, revision 5, patch 1, held in `docs/contract-17.md`): a
+`plans phase [INPUT...]` hands back ONE Markdown document (family contract part 17, revision 5, patch 2, held in `docs/contract-17.md`): a
 course of action for the goals handed in. PLANS is third in the main loop, after Strat2Task and GOALS; the hub (or an agent, or a person)
 hands it the goals and the catalogue snapshots of the other libraries, and the plan says which library item to carry out toward each goal
 and which module to hand each step to next (HUNT, CLEAR, HARDEN, ASSESS, DETECT, DISSECT, ASQ, PUBLISH; EVAL for a measure to record).

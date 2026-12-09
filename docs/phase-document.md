@@ -2,7 +2,7 @@
 
 For the author of whatever reads `PLANS_<time>.md`: HUNT, CLEAR, HARDEN, ASSESS, DETECT, DISSECT, ASQ or PUBLISH (what a step is handed to),
 EVAL (the measures a plan records), LEARN, and the hub or the person who runs the loop. It says what `plans phase` hands back: every item
-kind, its ID shape, and the keys each carries. The contract is `contract-17.md` (revision 5, patch 1); `phase-spec.md` says what the module does; this
+kind, its ID shape, and the keys each carries. The contract is `contract-17.md` (revision 5, patch 2); `phase-spec.md` says what the module does; this
 says what you can rely on when you read the data block (the last section of the document, a `phase-document/1`). Read the data, never the
 text above it. Where a key is absent, nothing was said.
 
@@ -88,7 +88,14 @@ retired) or a changed library item (the catalogue's title for it differs from th
 
 ## Lessons that arrive
 
-An item of another module's document (LEARN's) that carries `for` = `plans` is a lesson addressed to this module. PLANS reads EVERY such item,
+An item of another module's document (LEARN's) that carries `for` = `plans` is addressed to this module and says what it asks (patch 5.2, H1): `asks: "change"` or
+`asks: "attention"`. Only `asks: change` is a lesson in the sense below. An item that asks for attention, or says nothing, is NOT put up for a decision: it makes
+no `proposed` row and no `changes` row, and is one `read` row `{kind: lesson, input, id, effect: "noted", from: <the sending library>, text: <the item's text>}`,
+printed as `<from> <ID>: <text>` under `### For your attention` at the end of section 2 (the rows of `for_a_person` of the kind `attention`). Where any such item
+said nothing, ONE assumption (`stands_for` `an item that is for this module and does not say what it asks`) says it was read as asking for attention. A person's
+decision about such an item changes nothing and is `read` `nothing-to-change` (`counts-for-nothing` when a model made it). What follows is about `asks: change`.
+
+An item of another module's document (LEARN's) that carries `for` = `plans` and `asks: change` is a lesson addressed to this module. PLANS reads EVERY such item,
 whatever its state: `proposed` is the normal state in LEARN's own document (nobody has taken it yet) and says nothing about whether PLANS should read
 it; a `retired` one is withdrawn and proposes nothing. A document with no `for` on any item is read by the old shown label `For`. For each lesson PLANS
 makes its OWN `proposed` row, caused by `{kind: "lesson", input: the document's data hash, id: the item's ID}`, with the item that row would make
@@ -110,17 +117,17 @@ What an accept applies is what PLANS knows how to apply, in the words LEARN writ
 An item that is applied has the decision as its cause and the lesson in `also`; it rests on the decision (a lesson that is only proposed is never
 relied on, 17.8). A reject removes the row; the item it would have made is retired (resting on the decision), and the lesson is not proposed again
 while its hash is unchanged: new words are a new lesson. Every lesson addressed to PLANS has a `read` row (`proposed`, `applied`, `rejected`,
-`nothing-to-change`, `stale` or `counts-for-nothing`); a LEARN document that holds nothing for PLANS has ONE row, `none-for-this-module`, whose `id` is
+`nothing-to-change`, `stale`, `counts-for-nothing`, or `noted` for an item that asks for attention); a LEARN document that holds nothing for PLANS has ONE row, `none-for-this-module`, whose `id` is
 the document's name. A LEARN document is never `unused`. From the second cycle of the invented example (`.../cycle-2/`): the change a person's accept
 made, the row that waits because only a model "accepted" it, and the `read` rows. A test holds these lines to the shipped document.
 
 ```json lesson
-{"also":[{"id":"PRP-0003","input":"797202bf...","kind":"lesson","name":"LEARN_20261217T090000Z.md"}],"cause":{"id":"dec-lesson-owner","input":"467b2a64...","kind":"decision","name":"decision-lesson.toml"},"change":"added","item":"LIM-0005"}
-{"carried":true,"cause":{"id":"PRP-0004","input":"797202bf...","kind":"lesson","name":"LEARN_20261217T090000Z.md"},"change":"added","id":"STEP-0008","item":null,"text":"Plan first, before STEP-0002: Nobody has looked at the scheduled tasks list yet."}
-{"effect":"counts-for-nothing","id":"dec-lesson-model","input":"33e3ff91...","kind":"decision"}
-{"effect":"applied","id":"dec-lesson-owner","input":"467b2a64...","kind":"decision"}
-{"effect":"applied","id":"PRP-0003","input":"797202bf...","kind":"lesson"}
-{"effect":"proposed","id":"PRP-0004","input":"797202bf...","kind":"lesson"}
+{"also":[{"id":"PRP-0003","input":"ac376504...","kind":"lesson","name":"LEARN_20261217T090000Z.md"}],"cause":{"id":"dec-lesson-owner","input":"76af41f7...","kind":"decision","name":"decision-lesson.toml"},"change":"added","item":"LIM-0005"}
+{"carried":true,"cause":{"id":"PRP-0004","input":"ac376504...","kind":"lesson","name":"LEARN_20261217T090000Z.md"},"change":"added","id":"STEP-0008","item":null,"text":"Plan first, before STEP-0002: Nobody has looked at the scheduled tasks list yet."}
+{"effect":"counts-for-nothing","id":"dec-lesson-model","input":"1e010e64...","kind":"decision"}
+{"effect":"applied","id":"dec-lesson-owner","input":"76af41f7...","kind":"decision"}
+{"effect":"applied","id":"PRP-0003","input":"ac376504...","kind":"lesson"}
+{"effect":"proposed","id":"PRP-0004","input":"ac376504...","kind":"lesson"}
 ```
 
 ## What `arguments` holds
@@ -171,7 +178,7 @@ with its lane and the record beside it, and the record step, with an outcome and
   `From` `hand-written`, ranked with the rest (its own `impact`, `urgency` and `effort`, else the defaults), each resting on its record (`member`), aligned to
   a goal where its `aligns` names one (`goals:<goal ID>`) and listed under `Not aligned to a goal` with a gap where it does not.
 - **Lessons**: see "Lessons that arrive". `read` holds one row for each lesson addressed to `plans`, and for each decision about one.
-- **`unused`**: what was understood and set aside (an outcome for no step, an EVAL ledger with no row for a step, a model's decision) with
+- **`unused`**: what was understood and set aside (the decisions about another module's items are ONE row with `count` and `names`, `fault: false`: patch 5.2) (an outcome for no step, an EVAL ledger with no row for a step, a model's decision) with
   `fault: false`; what could not be used at all with `fault: true`. The exit code is 3 for those. Inputs set aside for the same reason are ONE
   row `{name, why, fault, count, names}` (`8 outcomes`, the first five names, the total: revision 5, E5). A catalogue that says what it is made of
   (a `content_sha256`) and is not is a fault; one with no hash at all is only not used, and the gap `GAP-nocat-<token>` says the one handed in

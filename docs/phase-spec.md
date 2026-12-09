@@ -1,7 +1,7 @@
 # Phase spec: what `phase` does in this module
 
 Date: 2026-12-08. It applies part 17 of the family contract (the phase-document contract, held in the HUB repository as
-`docs/contract-17.md`, revision 5, patch 1) to this module. Schema first: the "complete input" is the automated case; anything
+`docs/contract-17.md`, revision 5, patch 2) to this module. Schema first: the "complete input" is the automated case; anything
 less is an honest best effort that states its assumptions and gaps. The module prepares; a person or an agent acts and
 decides.
 
@@ -127,6 +127,16 @@ is a valid input: its items are limits, criteria and steps a person wrote by han
   are as `docs/phase-document.md` says; this file says what the module is for, that one says what it hands back.
 - A limit the owner wrote in plain text is shown and never applied: only a `plans-limits/1` record changes the cap, the order, the waits or the ranking.
 - A step a person rejected is not made again when its goal is derived again; the owner is asked to decide again.
+
+## Patch 5.2
+
+- **An item for `plans` asks for a change or for attention (H1).** Only `asks: change` becomes PLANS's own `proposed` row (everything under "Revision 5" below
+  is about those). An item with `asks: attention`, or with `for` and no `asks`, is one `read` row `noted` (`from`, `text`), no `proposed` row and no `changes`
+  row, and one line under `### For your attention` at the end of "Needs a person"; any item with no `asks` adds ONE assumption saying it was read as asking for
+  attention. A person's decision about it changes nothing (`nothing-to-change`). A document with no `for` anywhere is still read by the old shown label.
+- **Decisions about another module's items are one `unused` row** (`count`, `names`, `fault: false`), not one row each (REPORT (b) 8).
+- The vendored spine, `registry.toml` and `contract-17.md` are HUB's patch 5.2 again; `describe` says `part17_patch: 2`. A length or a screen count is only
+  reported: nothing is cut.
 
 ## Revision 5
 
