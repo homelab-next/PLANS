@@ -134,16 +134,43 @@ def run(args, environ=None):
 
 def form(kind, args):
     """`plans outcome new` and `plans issue new`: the blank form of the record, in TOML, with what is known filled in. The form is
-    the spine's (HUB's `records.form`); nothing is written."""
-    if (args.library is None) != (args.item is None):
-        say("name both the library and the item, or neither")
+    the spine's (HUB's `records.form`); nothing is written. `plans outcome new DOCUMENT ITEM` reads the item in the document and fills in
+    the library, the item, its own hash, the document's hash and a ready `id` (17.9, E9); `--library --item --sha256` says the same by hand."""
+    target = list(getattr(args, "target", None) or [])
+    if len(target) > 2 or (kind == "outcome" and target and len(target) != 2):
+        say("name a document and an item: `outcome new DOCUMENT ITEM`")
         return 2
-    library = phase.library_of(args.library) if args.library else ""
-    if args.library is not None and library is None:
-        say("the library is not a module of the registry")
-        return 2
+    acts, library, ident, sha, document, said_phase = True, "", args.item or "", args.sha256, args.document, args.phase
+    if target:
+        path = Path(target[0])
+        if not path.is_file():
+            say("the document does not exist")
+            return 2
+        data = phasedoc.parse(path)[0]
+        if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+            say("the file is not a phase document")
+            return 2
+        library = phase_lib = phase.library_of(data.get("library")) or ""
+        document, said_phase = data.get("sha256", ""), phase_lib
+        if len(target) == 2:
+            item = next((i for i in data["items"] if isinstance(i, dict) and i.get("id") == target[1]), None)
+            if item is None:
+                say("the document has no such item")
+                return 2
+            ident, sha = item["id"], item.get("sha256", "")
+            acts = phasereg.default().acts(phase_lib, item.get("kind")) is not False
+        else:
+            library = ""
+    else:
+        if (args.library is None) != (args.item is None):
+            say("name both the library and the item, or neither")
+            return 2
+        library = phase.library_of(args.library) if args.library else ""
+        if args.library is not None and library is None:
+            say("the library is not a module of the registry")
+            return 2
     try:
-        text = records.form(kind, library=library, id=args.item or "", sha256=args.sha256, document=args.document, phase=args.phase)
+        text = records.form(kind, library=library, id=ident, sha256=sha, document=document, phase=said_phase, acts=acts)
     except (ValueError, TypeError):
         say("the form cannot be made")
         return 1

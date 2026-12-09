@@ -99,6 +99,8 @@ def parser():
     for word in ("outcome", "issue"):
         form = sub.add_parser(word, help=f"`{word} new`: print the blank {word} form to fill")
         form.add_argument("action", choices=["new"])
+        form.add_argument("target", nargs="*", metavar="DOCUMENT [ITEM]",
+                          help="a phase document and, for an outcome, the item: the form fills in the item, its hash, the document and a ready id")
         form.add_argument("--library")
         form.add_argument("--item")
         form.add_argument("--sha256", default="")

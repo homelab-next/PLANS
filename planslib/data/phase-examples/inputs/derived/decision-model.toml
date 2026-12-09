@@ -1,0 +1,10 @@
+schema = "phase-decision/1"
+id = "dec-lesson-model"
+decision = "accept"
+by = "model:helper"
+made_at = "2026-12-20T11:00:00Z"
+
+[about]
+library = "learn"
+item = "PRP-0004"
+item_sha256 = "e6021e39af14a2c065cffe6d5398099ade5ad5b91d216584edb0ede2fc706fda"

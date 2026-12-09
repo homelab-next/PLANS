@@ -308,5 +308,30 @@ class Help(unittest.TestCase):
         self.assertIn("[INPUT ...]", out)
 
 
+class Forms(Base):
+    def test_the_outcome_and_issue_forms_fill_themselves_in_from_the_document_and_a_limit_gets_a_first_comment_line(self):
+        from planslib.spine.canon import sha256
+        from .support import run
+        g = self.goals([{"id": GOAL, "concerns": ["hunt:T1"]}])
+        cat = self.cats(hunt={"T1": "One"})[0]
+        lim = k.limits(self.d, "max_steps_per_goal = 1\n")
+        _, data, text, _ = self.phase(g, cat, lim)
+        doc = write(self.d, "PLANS_20261214T090000Z.md", text)
+        step = k.steps(data)[0]
+        code, out, err = run(["outcome", "new", str(doc), step["id"]])
+        self.assertEqual(code, 0, err)
+        self.assertIn(f'id = "out-{sha256(["plans", step["id"], step["sha256"]])[:8]}"', out)
+        self.assertIn(f'sha256 = "{step["sha256"]}"', out)
+        self.assertIn(f'document = "{data["sha256"]}"', out)
+        self.assertFalse(out.startswith("# this kind of item"))
+        limit = next(i for i in data["items"] if i["kind"] == "limit")
+        code, out, _ = run(["outcome", "new", str(doc), limit["id"]])
+        self.assertTrue(out.startswith("# this kind of item is not something an outcome is written against"))
+        code, out, _ = run(["issue", "new", str(doc), step["id"]])
+        self.assertIn(f'id = "iss-{sha256(["plans", step["id"], step["sha256"]])[:8]}"', out)
+        self.assertEqual(run(["outcome", "new", str(doc), "STEP-9999"])[0], 2)
+        self.assertEqual(run(["outcome", "new", str(doc)])[0], 2)
+
+
 if __name__ == "__main__":
     unittest.main()

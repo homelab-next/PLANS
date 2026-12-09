@@ -44,7 +44,7 @@ LANE_OF = {"done": DONE_LANE, "done-differently": DONE_LANE, "not-applicable": N
 NO_GOAL_HEADING = "Not aligned to a goal"
 NO_TASK = "no task names it"
 NO_ROLE_GAP = "hand in the Strat2Task document to see which role does each step"
-BAD_CATALOGUE = "a catalogue whose hash is not the hash of its content, or that holds no library or no items: it is not used"
+BAD_CATALOGUE = "a catalogue whose hash is not the hash of its content, or that holds no library or no items or no hash: it is not used"
 HAND = "hand-written"
 LESSON_FROM = "lesson"
 TASK_ID = re.compile(r"T-[0-9]{2,}")
@@ -319,7 +319,10 @@ class Snap:
             right = False
         rows = value.get("items")
         if not (isinstance(self.library, str) and PLAIN.fullmatch(self.library) and isinstance(rows, list) and right):
+            # a snapshot that says what it is made of and is not (its hash is wrong) is a fault; one that carries no hash at all is only not believed
             self.why = BAD_CATALOGUE
+            if "content_sha256" in value:
+                ctx.skip(inp, BAD_CATALOGUE, True)
             return
         seen = {}
         for row in rows:
@@ -540,6 +543,7 @@ class Builder:
                     continue
                 if snap is None:
                     bad = [i for i in self.bad_snaps.values() if library_of(i.value.get("library")) in (None, token)] if self.bad_snaps else []
+
                     ctx.gap(f"GAP-nocat-{token}", f"no catalogue of {token} was handed in" if not bad else
                             f"the catalogue of {token} that was handed in cannot be used: its hash is not the hash of its content, or it holds no items",
                             f"hand in the catalogue snapshot of {token} (its `catalogue --json`)", "hub")
@@ -952,12 +956,7 @@ class Builder:
                 index[k] = item["id"]
             elif k and item["kind"] == STEP and was_rejected(item):
                 rejected[k] = item
-        top = {p: 0 for p in PREFIX.values()}
-        for ident in self.old_items:
-            for prefix in top:
-                if isinstance(ident, str) and ident.startswith(prefix + "-"):
-                    top[prefix] = max(top[prefix], number_of(ident))
-        self.top = top
+        top = self.top
         self.decided_again = {}
         for spec in sorted(specs, key=lambda s: (s.kind, s.goal or "", s.key)):
             k = (spec.goal if spec.kind != LIMIT else None, spec.key)
@@ -1467,10 +1466,20 @@ class Builder:
             return how, found.group(1), found.group(2)
         return None, None, None
 
+    def numbering(self):
+        """The highest number used for each kind of ID in the earlier document; a new item takes the next (an ID is never reused)."""
+        top = {p: 0 for p in PREFIX.values()}
+        for ident in self.old_items:
+            for prefix in top:
+                if isinstance(ident, str) and ident.startswith(prefix + "-"):
+                    top[prefix] = max(top[prefix], number_of(ident))
+        self.top = top
+
     def lessons_early(self):
         """Read every item addressed to this module, whatever its state, and a person's decision about it. What a decision applies and that
         becomes a step or a limit is made a spec here (it is ranked and numbered with the rest); the rest is made in `lessons_late`."""
         ctx, reg = self.ctx, phasereg.default()
+        self.numbering()
         found = list(phasedoc._lessons_for(TOKEN, list(self.loaded._all()), reg))
         for inp in self.loaded._all():                  # a document before revision 4 names the module in a shown label, not in `for`
             if inp.kind == "document" and isinstance(inp.value, dict) and library_of(inp.value.get("library")) not in (None, TOKEN):
@@ -1499,12 +1508,15 @@ class Builder:
                       "msg": False, "done": None, "by": None, "text": None}
             lesson["text"] = (f"{step} waits for: {what}" if how == "wait" else it["text"]) if how else it["text"]
             lesson["text"] = ctx.text(lesson["text"], inp.name, 300)
+            if lesson["st"] != "withdrawn":              # a proposed item has its ID, and so has the row, from the start: a person may decide on either
+                lesson["id"] = old["id"] if old else self.new_id(LIMIT if how == "wait" else STEP, set(self.old_items))
+                lesson["item"] = old if old is not None else self.proposed_item(lesson)
             self.lessons.append(lesson)
         by_lesson, by_own = {}, {}
         for lesson in self.lessons:
             by_lesson.setdefault((lesson["lib"], lesson["it"]["id"]), []).append(lesson)
-            if lesson["old"] is not None:
-                by_own[lesson["old"]["id"]] = lesson
+            if lesson.get("id"):
+                by_own[lesson["id"]] = lesson
         twice = {}
         for schema in (records.PROPOSAL, records.DECISION):
             for dinp, rec in self.loaded.records(schema):
@@ -1530,7 +1542,7 @@ class Builder:
             elif lib == TOKEN and about["item"] in by_own:
                 lesson = by_own[about["item"]]
                 self.lesson_consumed.add(dinp.sha256)
-                if about["item_sha256"] != lesson["old"]["sha256"] and about.get("proposal") != about["item"]:
+                if about["item_sha256"] != lesson["item"]["sha256"] and about.get("proposal") != about["item"]:
                     ctx.read.append({**mark, "effect": "stale"})
                 else:
                     queue.setdefault(lesson["key"], []).append((dinp, rec))
@@ -1595,6 +1607,19 @@ class Builder:
             lesson["by"] = {**mark, "name": dinp.name}
         ctx.read.append({**mark, "effect": effect})
 
+    def proposed_item(self, lesson):
+        """The item a lesson is while it waits for a person: a limit for a prerequisite, else a step; state `proposed`."""
+        inp, it = lesson["inp"], lesson["it"]
+        rests = [{"input": inp.sha256, "id": it["id"]}]
+        if lesson["how"] == "wait":
+            new = phasedoc.new_item(lesson["id"], LIMIT, lesson["text"], state="proposed", rests_on=rests, detail=lesson["key"], group=LIMITS_HEADING,
+                                    carried=True)
+        else:
+            new = phasedoc.new_item(lesson["id"], STEP, lesson["text"], state="proposed", rests_on=rests, detail=lesson["key"],
+                                    group="Proposed by a lesson", carried=True, shown=[{"label": "Proposed by", "text": inp.name}])
+        new["sha256"] = phasedoc.item_sha256(new)
+        return new
+
     def lesson_cause(self, lesson):
         return {"kind": "lesson", "input": lesson["inp"].sha256, "id": lesson["it"]["id"], "name": lesson["inp"].name}
 
@@ -1621,7 +1646,7 @@ class Builder:
             spec.rest(self.goals_input, gid, upstream(self.goals_input, gid))
             for field in ("text", "concerns", "group", "because", "rests_on", "shown:From"):
                 spec.because_of(field, cause_row)
-        spec.fixed_id = old["id"] if old else None
+        spec.fixed_id = lesson["id"]
         self.specs.append(spec)
         if lesson["by"] is not None:
             self.lesson_pending[lesson["key"]] = [lesson["by"], cause_row]       # the decision is the cause; the lesson is in `also`
@@ -1655,15 +1680,8 @@ class Builder:
                 if old is not None and not any(s.key == key for s in self.specs):
                     final[old["id"]] = old
                 continue
-            ident = old["id"] if old else self.new_id(LIMIT if lesson["how"] == "wait" else STEP, used)
+            ident, new = lesson["id"], lesson["item"] if old is None else self.proposed_item(lesson)
             used.add(ident)
-            if lesson["how"] == "wait":
-                new = phasedoc.new_item(ident, LIMIT, lesson["text"], state="proposed", rests_on=[{"input": inp.sha256, "id": it["id"]}], detail=key,
-                                        group=LIMITS_HEADING, carried=True)
-            else:
-                new = phasedoc.new_item(ident, STEP, lesson["text"], state="proposed", rests_on=[{"input": inp.sha256, "id": it["id"]}], detail=key,
-                                        group="Proposed by a lesson", carried=True, shown=[{"label": "Proposed by", "text": inp.name}])
-            new["sha256"] = phasedoc.item_sha256(new)
             if st == "proposed":
                 item = old if old is not None else new
                 final[ident] = item

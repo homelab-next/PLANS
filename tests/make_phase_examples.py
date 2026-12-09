@@ -62,6 +62,21 @@ def toml_decision(ident, item, sha, made_at):
                       "", "[about]", 'library = "plans"', f'item = "{item}"', f'item_sha256 = "{sha}"', f'proposal = "{item}"']) + "\n"
 
 
+def lessons_document(texts, made_at="2026-12-17T09:00:00Z"):
+    """A LEARN-shaped document (invented): proposals addressed to plans, in state `proposed` as LEARN writes them, in the words LEARN writes them in."""
+    rows = [{"carried": True, "id": f"PRP-{n:04d}", "kind": "proposal", "state": "proposed", "text": text, "rests_on": [], "for": "plans"}
+            for n, text in enumerate(texts, 3)]
+    data = {"library": "learn", "version": "0.1.0", "case": CASE, "made_at": made_at, "headline": "Two proposals for plans wait for a person.",
+            "built_from": [], "revised_from": None, "items": rows, "assumptions": [], "gaps": [], "changes": [], "proposed": [], "asked": [], "answers": [],
+            "read": [], "unused": [], "suggested_timing": []}
+    return phasedoc.render(phasedoc.prepare(data)[0])
+
+
+def toml_lesson_decision(ident, lesson, by, made_at, word="accept"):
+    return "\n".join(['schema = "phase-decision/1"', f'id = "{ident}"', f'decision = "{word}"', f'by = "{by}"', f'made_at = "{made_at}"',
+                      "", "[about]", 'library = "learn"', f'item = "{lesson["id"]}"', f'item_sha256 = "{lesson["sha256"]}"']) + "\n"
+
+
 def plans(argv):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -106,13 +121,21 @@ def make(root):
     (derived / "outcome-partly.toml").write_text(toml_outcome("out-record-partly", record["id"], record["sha256"], "partly",
                                                               "The weekly check was made once.", "2026-12-15T11:00:00Z"), encoding="utf-8")
     base = [first, goals2, s2t2, cat["hunt"], cat["clear"], cat["harden"], limits, derived / "outcome-done.toml", derived / "outcome-partly.toml", ledger, learn]
+    # a LEARN-shaped document whose two proposals for plans are `proposed`: a person accepts the first (it becomes a limit: the step waits for
+    # what it says) and a model "accepts" the second (it counts for nothing: the row stays); both decisions name the LEARN item
+    texts = [f"Add to the prerequisites of {record['id']}: The weekly check has no named owner.", f"Plan first, before {hunt['id']}: Nobody has looked at the scheduled tasks list yet."]
+    (derived / "LEARN_20261217T090000Z.md").write_text(lessons_document(texts), encoding="utf-8")
+    lessons = {i["id"]: i for i in data_of(derived / "LEARN_20261217T090000Z.md")["items"]}
+    (derived / "decision-lesson.toml").write_text(toml_lesson_decision("dec-lesson-owner", lessons["PRP-0003"], "person:a.rivera", "2026-12-20T10:00:00Z"), encoding="utf-8")
+    (derived / "decision-model.toml").write_text(toml_lesson_decision("dec-lesson-model", lessons["PRP-0004"], "model:helper", "2026-12-20T11:00:00Z"), encoding="utf-8")
+    base = [*base, derived / "LEARN_20261217T090000Z.md"]
     waiting = one("cycle-2-before-decision", base, "2026-12-21T09:00:00Z")
-    proposed = data_of(waiting)["proposed"][0]["id"]
+    proposed = next(r["id"] for r in data_of(waiting)["proposed"] if r["text"].startswith("Add the second approver"))
     sha = next(i["sha256"] for i in data_of(waiting)["items"] if i["id"] == proposed)
     (derived / "decision-take.toml").write_text(toml_decision("dec-take-lesson", proposed, sha, "2026-12-22T10:00:00Z"), encoding="utf-8")
     (docs / "cycle-2-before-decision" / waiting.name).unlink()
     (docs / "cycle-2-before-decision").rmdir()
-    one("cycle-2", [*base, derived / "decision-take.toml"], "2026-12-21T09:00:00Z")
+    one("cycle-2", [*base, derived / "decision-take.toml", derived / "decision-lesson.toml", derived / "decision-model.toml"], "2026-12-21T09:00:00Z")
     other = one("incorporate-b", [goals1, cat["harden"]], "2026-12-13T09:00:00Z")
     mine = one("incorporate-a", [goals1, cat["hunt"]], "2026-12-14T09:00:00Z")
     one("incorporate", [goals1, cat["hunt"], mine], "2026-12-21T09:00:00Z", "--incorporate", str(other))

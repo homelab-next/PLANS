@@ -1,0 +1,10 @@
+schema = "phase-decision/1"
+id = "dec-lesson-owner"
+decision = "accept"
+by = "person:a.rivera"
+made_at = "2026-12-20T10:00:00Z"
+
+[about]
+library = "learn"
+item = "PRP-0003"
+item_sha256 = "3d60105acfb410f61f5516fcbddd50c0bbe1f6e4ddac607f3be172a2041841fb"

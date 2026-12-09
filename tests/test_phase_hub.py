@@ -119,6 +119,22 @@ class Excerpt(unittest.TestCase):
                     self.assertEqual(real[key], value, key)
             self.assertEqual(set(real) - set(shown), {"rests_on", "sha256", "carried"})
 
+    def test_the_lesson_lines_in_docs_phase_document_are_held_to_the_shipped_cycle_2_document(self):
+        text = (REPO / "docs" / "phase-document.md").read_text(encoding="utf-8")
+        lines = re.search(r"```json lesson\n(.*?)```", text, re.S).group(1).strip().splitlines()
+        data = phasedoc.parse(next((ROOT / "documents" / "cycle-2").glob("*.md")).read_text(encoding="utf-8"))[0]
+
+        def cut(value):
+            if isinstance(value, dict):
+                return {k: (v[:8] + "..." if k == "input" and isinstance(v, str) and len(v) == 64 else cut(v)) for k, v in value.items()}
+            return [cut(v) for v in value] if isinstance(value, list) else value
+        change = next(c for c in data["changes"] if c["cause"]["kind"] == "decision" and c["also"][0]["kind"] == "lesson")
+        row = next(r for r in data["proposed"] if r["cause"]["kind"] == "lesson" and r["text"].startswith("Plan first"))
+        reads = [r for r in data["read"] if r["id"] in ("PRP-0003", "PRP-0004", "dec-lesson-owner", "dec-lesson-model")]
+        self.assertEqual([json.loads(line) for line in lines], [cut(change), cut(row), *map(cut, reads)])
+        self.assertEqual({r["id"]: r["effect"] for r in reads}, {"PRP-0003": "applied", "PRP-0004": "proposed", "dec-lesson-owner": "applied",
+                                                                 "dec-lesson-model": "counts-for-nothing"})
+
     def test_every_kind_the_document_describes_is_one_describe_lists(self):
         text = (REPO / "docs" / "phase-document.md").read_text(encoding="utf-8")
         for kind, shape in describe.PHASE["id_shape"].items():
@@ -156,6 +172,9 @@ class Kit(unittest.TestCase):
         results = self.run_kit(False)
         self.assertIn("beside-does-not-edit-an-item", [r.name for r in results])
         self.assertIn("supersede-lists-what-it-left-out", [r.name for r in results])
+        for rule in ("a-lesson-for-this-module-is-proposed-and-a-persons-accept-applies-it", "a-models-decision-about-a-lesson-counts-for-nothing",
+                     "a-catalogue-is-an-input", "phase-help-works"):
+            self.assertIn(rule, [r.name for r in results if r.ok and "not run" not in r.detail])         # E1, E8: run, and passed
         self.assertTrue(all("not run" not in r.detail for r in results if r.name in ("supersede-lists-what-it-left-out", "changes-are-exact")))
 
     def test_the_kit_rule_a_saved_answer_replays_exactly_is_run_with_ask_words_and_passes(self):
