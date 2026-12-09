@@ -382,3 +382,12 @@ Also found: HUB's independent
 checker (`lint._known_items`) tests `leaf.kind == "document"` where its leaves say `phase-document`, so it never reads the superseded plan's items as known (the supersede
 test uses an entry with no `about_kind` for that reason). The shipped GOALS and Strat2Task copies were refreshed from the GOALS repository's working tree (GOALS 0a07535, Strat2Task c832312, both clean; unchanged). A document made with no list differs from the last commit only in the version line and the hashes that follow from it.
 
+
+## Following patch 6.2 (`part17_patch: 2`), version 0.2.2
+
+`phasedoc.py` and `contract-17.md` are HUB's again (Q1: the document's own `made_at` is kept whole when strings are set aside; no change in the module). Q2: the same-item gap is
+now ONE gap for each item the rows concern, `GAP-same-item-<ID>`, text `these concern <ID> and may not all be wanted` (`plans:<ID>` where the item is not in the document),
+closes `decide which of them is wanted; deciding one does not decide the other`, `items` the row IDs. Own fix: a step's own score and its measure's score no longer sit
+under one label: `Scored (step)` and `Scored (measure <ID>)` (`Scored (measure)` where the ID would not fit the 40 characters a label holds). Every other `beside` or
+`shown` label PLANS prints is either one row per label or (`Outcome`, `Issue`) one row per record, each with its own `id` and `input`; `Route` rows each name their kind of data.
+The shipped GOALS and Strat2Task example copies were taken again from GOALS 65d87b6 (its `documents`, `upstream`, ledger and LEARN example), Strat2Task being at 745667e.

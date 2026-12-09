@@ -50,7 +50,8 @@ LESSON_FROM = "lesson"
 TASK_ID = re.compile(r"T-[0-9]{2,}")
 PLAN_ID = re.compile(r"PLN-[0-9]{4,}")
 ALSO = "Also about this item"                       # revision 6: the `beside` label of a row that shares its item with another
-SAME_ITEM = "these concern the same item and may not all be wanted"
+SAME_ITEM = "these concern {} and may not all be wanted"
+SAME_CLOSES = "decide which of them is wanted; deciding one does not decide the other"
 LESSON = "lesson:"                                     # the detail of an item that came from a lesson addressed to this module (E1)
 WAIT_WORDS = re.compile(r"Add to the prerequisites of ([^\s:]+): (.+)", re.S)       # what LEARN writes for an issue of kind `missing`
 BEFORE_WORDS = re.compile(r"Plan first, before ([^\s:]+): (.+)", re.S)              # ... for an issue of kind `blocked`
@@ -843,7 +844,10 @@ class Builder:
                 if row["item"] == spec.id or (spec.key.startswith("measure:") and measure and row["item"] == measure["id"]):
                     score = row.get("score")
                     if isinstance(score, (str, int)) and not isinstance(score, bool):
-                        spec.beside.append({"label": "Scored", "text": clip(str(score), 380), "input": inp.sha256, "id": cite})
+                        about = "step"                  # the step's own score and its measure's are two rows: each label says whose (a label holds 40 characters)
+                        if row["item"] != spec.id:
+                            about = f"measure {measure['id']}" if len(f"Scored (measure {measure['id']})") <= 40 else "measure"
+                        spec.beside.append({"label": f"Scored ({about})", "text": clip(str(score), 380), "input": inp.sha256, "id": cite})
                         self.used.add(inp.sha256)
         for spec in specs:
             if spec.kind == STEP and spec.goal in self.goals:
@@ -1824,10 +1828,10 @@ class Builder:
                          for o in rows if o is not lesson]
                 have = {(r["id"]) for r in final[lesson["id"]].get("beside", []) if r.get("label") == ALSO}
                 final[lesson["id"]] = {**final[lesson["id"]], "beside": [*final[lesson["id"]].get("beside", []), *(n for n in named if n["id"] not in have)]}
-        waiting = [l["id"] for rows in about.values() for l in rows if l["st"] == "proposed"]
-        if waiting:
-            ids = sorted({l["id"] for rows in about.values() for l in rows})
-            self.ctx.gap("GAP-same-item", SAME_ITEM, "decide which of them is wanted, if more than one: deciding one does not decide the other", "person", items=ids)
+        for item, rows in sorted(about.items()):         # ONE gap for each item the rows concern (Q2); it says which item, as the document or `plans:<ID>` names it
+            if any(l["st"] == "proposed" for l in rows):
+                self.ctx.gap(f"GAP-same-item-{item}", SAME_ITEM.format(item if item in final else f"{TOKEN}:{item}"), SAME_CLOSES, "person",
+                             items=sorted({l["id"] for l in rows}))
 
     def new_id(self, kind, used):
         prefix = PREFIX[kind]

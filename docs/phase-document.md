@@ -2,7 +2,7 @@
 
 For the author of whatever reads `PLANS_<time>.md`: HUNT, CLEAR, HARDEN, ASSESS, DETECT, DISSECT, ASQ or PUBLISH (what a step is handed to),
 EVAL (the measures a plan records), LEARN, and the hub or the person who runs the loop. It says what `plans phase` hands back: every item
-kind, its ID shape, and the keys each carries. The contract is `contract-17.md` (revision 6, patch 1); `phase-spec.md` says what the module does; this
+kind, its ID shape, and the keys each carries. The contract is `contract-17.md` (revision 6, patch 2); `phase-spec.md` says what the module does; this
 says what you can rely on when you read the data block (the last section of the document, a `phase-document/1`). Read the data, never the
 text above it. Where a key is absent, nothing was said.
 
@@ -72,8 +72,8 @@ heading. Since 4.1 (E4) the line under a table (`<ID>: Why: ...; Outcome: ...`) 
 - **A cap freed by a step in a lane** lets a deferred step of the same goal become planned: that OTHER step changes (`Deferred by` goes, it becomes
   recommended) and its `changes` row has the cause `outcome`, the record of the done step (D5). The done step itself has no row.
 - **`measure`** (the record step): the goal's own measure, copied, so that EVAL is handed one.
-- **`beside`** (outside the hash, never a change): `Outcome` (`<result>` or `<result>: <what>`; the last row is the latest), `Issue`, `Scored` (a
-  row of an EVAL ledger about the step or the measure, `id` its citable row ID), `Route` (the pivots of PATH's best route and the hop count; the
+- **`beside`** (outside the hash, never a change): `Outcome` (`<result>` or `<result>: <what>`; the last row is the latest), `Issue`, `Scored (step)` or `Scored (measure <ID>)` (a
+  row of an EVAL ledger about the step itself or about its measure, each labelled by what it is about; `Scored (measure)` where the ID would not fit a label of 40 characters; `id` its citable row ID), `Route` (the pivots of PATH's best route and the hop count; the
   same rows whether the answer was handed in or asked for, D9) and `Decision` (`rejected` or `rejected: <reason>`, on a step a person rejected). Each
   row has `text` (carried), `input` (the hash of the record) and, where it has one, `id`.
 
@@ -145,7 +145,7 @@ with its lane and the record beside it, and the record step, with an outcome and
 ```json
 {"because":"hand it to CLEAR next, if no outcome beside it says done: GOAL-LOE-0001-E-01 concerns clear:T1053.005, and the clear catalogue holds it","concerns":["clear:T1053.005","scheduled-tasks"],"detail":"clear:T1053.005","group":"By the end of the first quarter of 2027: Every new scheduled task on a workstation is known and explained. [GOAL-LOE-0001-E-01]","id":"STEP-0001","kind":"step","recommended":true,"shown":[{"label":"Module","text":"CLEAR"},{"label":"Role","text":"Incident Response"},{"label":"Order","text":"3×3 + 2×3 − 1×3 = 12 (defaults); mini-loop 2 of 4"}],"state":"current","text":"Scheduled Task (clear:T1053.005)"}
 {"because":"hand it to HUNT next, if no outcome beside it says done: GOAL-LOE-0001-E-01 concerns hunt:T1053.005, and the hunt catalogue holds it","beside":[{"id":"out-hunt-done","input":"e4dd78a5...","label":"Outcome","text":"done"}],"concerns":["hunt:T1053.005","scheduled-tasks"],"detail":"hunt:T1053.005","group":"By the end of the first quarter of 2027: Every new scheduled task on a workstation is known and explained. [GOAL-LOE-0001-E-01]","id":"STEP-0002","kind":"step","lane":"Already done by record","recommended":true,"shown":[{"label":"Module","text":"HUNT"},{"label":"Role","text":"Threat Analysis"},{"label":"Order","text":"3×3 + 2×3 − 1×3 = 12 (defaults); mini-loop 1 of 4"}],"state":"current","text":"Scheduled Task (hunt:T1053.005)"}
-{"because":"hand it to EVAL next, if no outcome beside it says done: GOAL-LOE-0001-E-01 has a measure to record","beside":[{"id":"out-record-partly","input":"bdb60cf6...","label":"Outcome","text":"partly: The weekly check was made once."},{"id":"ROW-goals-unexplained-scheduled-tasks","input":"07abed97...","label":"Scored","text":"partly"}],"concerns":["scheduled-tasks"],"detail":"measure:unexplained-scheduled-tasks","group":"By the end of the first quarter of 2027: Every new scheduled task on a workstation is known and explained. [GOAL-LOE-0001-E-01]","id":"STEP-0003","kind":"step","measure":{"id":"unexplained-scheduled-tasks","indicator":"count at the weekly check","kind":"moe","target":0,"target_in_words":null},"recommended":true,"shown":[{"label":"Module","text":"EVAL"},{"label":"Order","text":"3×3 + 2×3 − 1×3 = 12 (defaults); after the mini-loop"}],"state":"current","text":"Record count at the weekly check"}
+{"because":"hand it to EVAL next, if no outcome beside it says done: GOAL-LOE-0001-E-01 has a measure to record","beside":[{"id":"out-record-partly","input":"bdb60cf6...","label":"Outcome","text":"partly: The weekly check was made once."},{"id":"ROW-goals-unexplained-scheduled-tasks","input":"07abed97...","label":"Scored (measure)","text":"partly"}],"concerns":["scheduled-tasks"],"detail":"measure:unexplained-scheduled-tasks","group":"By the end of the first quarter of 2027: Every new scheduled task on a workstation is known and explained. [GOAL-LOE-0001-E-01]","id":"STEP-0003","kind":"step","measure":{"id":"unexplained-scheduled-tasks","indicator":"count at the weekly check","kind":"moe","target":0,"target_in_words":null},"recommended":true,"shown":[{"label":"Module","text":"EVAL"},{"label":"Order","text":"3×3 + 2×3 − 1×3 = 12 (defaults); after the mini-loop"}],"state":"current","text":"Record count at the weekly check"}
 ```
 
 ## The rest of the document, as it matters to a reader

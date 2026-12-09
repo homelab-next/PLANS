@@ -243,8 +243,16 @@ class WhereWeAre(Base):
         ledger = write(self.d, "ledger.toml", 'schema = "eval-ledger/1"\nguide = "' + "0" * 64 + '"\n[[row]]\nrow = "ROW-x-m-one"\nitem = "m-one"\nscore = "partly"\n')
         _, data, *_ = self.second(ledger)
         step = k.by_detail(data, "GOAL-LOE-0001-E-01", "measure:m-one")
-        self.assertEqual([(b["label"], b["text"], b["id"]) for b in step["beside"]], [("Scored", "partly", "ROW-x-m-one")])
+        self.assertEqual([(b["label"], b["text"], b["id"]) for b in step["beside"]], [("Scored (measure m-one)", "partly", "ROW-x-m-one")])
         self.assertEqual(data["changes"], [])
+
+    def test_a_steps_own_score_and_its_measures_score_are_labelled_by_what_each_is_about(self):
+        step = k.by_detail(self.first, "GOAL-LOE-0001-E-01", "measure:m-one")
+        ledger = write(self.d, "ledger.toml", 'schema = "eval-ledger/1"\nguide = "' + "0" * 64 + '"\n[[row]]\nrow = "ROW-own"\nitem = "' + step["id"]
+                       + '"\nscore = "done"\n[[row]]\nrow = "ROW-measure"\nitem = "m-one"\nscore = "not-met"\n')
+        _, data, *_ = self.second(ledger)
+        now = k.by_detail(data, "GOAL-LOE-0001-E-01", "measure:m-one")
+        self.assertEqual([(b["label"], b["text"]) for b in now["beside"]], [("Scored (step)", "done"), ("Scored (measure m-one)", "not-met")])
 
     def test_an_outcome_for_no_step_goes_to_eval(self):
         out = k.outcome(self.d, {"id": "STEP-9999", "sha256": "1" * 64})
