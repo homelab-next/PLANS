@@ -291,7 +291,7 @@ class Noise(Base):
         [gap] = [x for x in data["gaps"] if x["id"] == "GAP-nomeasure"]
         self.assertEqual(gap["items"], [f"GOAL-LOE-0001-E-0{n}" for n in (1, 2, 3)])
         self.assertFalse([x for x in data["gaps"] if x["id"].startswith("GAP-nomeasure-")])
-        self.assertIn("goals have no measure: no step can show progress on them To close it: state a measure of effectiveness for the effect, in Strat2Task: "
+        self.assertIn("goals have no measure: no step can show progress on them. To close it: state a measure of effectiveness for the effect, in Strat2Task: "
                       "GOAL-LOE-0001-E-01, GOAL-LOE-0001-E-02, GOAL-LOE-0001-E-03", text)
         k.hub_check(self, text, [g, cat])
         one = self.goals([{"id": GOAL, "concerns": ["hunt:T1"]}], name="GOALS_20261215T090000Z.md")
