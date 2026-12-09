@@ -353,7 +353,7 @@ class Spec:
         self.beside, self.words = [], []
         self.roles_known = False
         self.links = []
-        self.lane = self.lesson = self.before = self.fixed_id = None
+        self.lane = self.lesson = self.before = self.fixed_id = self.who = self.under = None
         self.hand = self.rejected = self.released_from = None
         self.hand_fields = {}
         self.extra_causes = []
@@ -1122,7 +1122,7 @@ class Builder:
         if s.deferred is None:
             where = self.why_goal(s)
             if s.lesson is not None:
-                because = (f"do it next, if no outcome beside it says done: a person took the lesson {s.lesson[1]['id']} of {s.lesson[0].name}, which asks "
+                because = (f"do it next, if no outcome beside it says done: {s.who or 'a person'} took the lesson {s.lesson[1]['id']} of {s.lesson[0].name}{s.under or ''}, which asks "
                            f"for it before {s.before}")
             elif s.hand is not None:
                 because = (f"do it next, if no outcome beside it says done: written by hand, and it aligns to {where}" if where
@@ -1638,6 +1638,7 @@ class Builder:
             effect = "applied"
             lesson["by"] = {"kind": "decision", "input": dinp.sha256, "id": rec["id"], "name": dinp.name}
             lesson["under"] = self.entry_cause(rec, entry) if entry else None
+            lesson["made"] = self.maker_of(rec, entry)
         ctx.read.append({**mark, "effect": effect})
 
     # -- revision 6: which decisions count. The one rule is the spine's `records.counts`; nothing here decides.
@@ -1647,6 +1648,22 @@ class Builder:
         item = self.old_items.get(item_id) if item_id else None
         kinds = list(kinds) if kinds else ([item["kind"]] if item else [])
         return records.counts(rec, {"library": TOKEN, "kinds": kinds, "change": change}, self.loaded)
+
+    @staticmethod
+    def maker_of(rec, entry):
+        """Who decided, as words, for a decision that counted under an entry (None for a person's: that reads as before): `model:helper, as loop-manager`
+        and `under ACT-01 at level routine`. The maker, the role, the entry and the level are hostile data: one printable line each, cut at 100."""
+        if not entry:
+            return None
+        line = lambda v: one_line(v if isinstance(v, str) else "?", 100)[0]
+        by = line(rec.get("by"))
+        role = line(rec.get("as_role"))
+        return {"who": f"{by}, as {role}," if role else by, "under": f"under {line(entry.get('id'))} at level {line((rec.get('under') or {}).get('level'))}"}
+
+    @staticmethod
+    def decided_row(made, mark):
+        """The `beside` row `Decided by` of an item a delegate's decision changed: the maker, the role, the entry and the level, naming the decision."""
+        return {"label": "Decided by", "text": f"{made['who'].rstrip(',')}, {made['under']}", "input": mark["input"], "id": mark["id"]}
 
     @staticmethod
     def under_of(rec, entry):
@@ -1715,6 +1732,15 @@ class Builder:
             for field in ("text", "concerns", "group", "because", "rests_on", "shown:From"):
                 spec.because_of(field, cause_row)
         spec.fixed_id = lesson["id"]
+        made = lesson.get("made")
+        if made is not None:
+            spec.who, spec.under = made["who"], " " + made["under"]
+            if lesson["by"] is not None:
+                spec.beside.append(self.decided_row(made, lesson["by"]))
+        elif old is not None and old["state"] == "current":        # decided earlier, the decision not handed in again: the words stand
+            seen = re.search(r"says done: (.*?) took the lesson [^ ]+ of [^ ]+?( under .*? at level [^ ,]+)?, which asks", old.get("because") or "")
+            if seen and seen.group(1) != "a person":
+                spec.who, spec.under = seen.group(1), seen.group(2)
         self.specs.append(spec)
         if lesson["by"] is not None:
             self.lesson_pending[lesson["key"]] = [lesson["by"], cause_row, *([lesson["under"]] if lesson.get("under") else [])]   # the decision is the cause; the lesson (and the list entry a delegate's decision was made under) are in `also`
@@ -1765,9 +1791,10 @@ class Builder:
                 by = lesson["by"]          # a rejected item rests on the decision: a lesson that is only proposed is never relied on (17.8)
                 base = new if old is None or old["state"] == "retired" else {**new, "rests_on": [{"input": by["input"], "id": by["id"]}]}
                 final[ident] = {**base, "state": "retired", "rests_on": [{"input": by["input"], "id": by["id"]}]}
-                final[ident]["beside"] = [*(old or {}).get("beside", []), {"label": "Decision", "text": "rejected", "input": by["input"], "id": by["id"]}]
+                final[ident]["beside"] = [*(old or {}).get("beside", []), {"label": "Decision", "text": "rejected", "input": by["input"], "id": by["id"]},
+                                          *([self.decided_row(lesson["made"], by)] if lesson.get("made") else [])]
                 final[ident]["sha256"] = phasedoc.item_sha256(final[ident])
-                causes[ident] = [by, self.lesson_cause(lesson)]
+                causes[ident] = [by, self.lesson_cause(lesson), *([lesson["under"]] if lesson.get("under") else [])]
 
     def same_item(self, final):
         """Revision 6 (patch 1, P3, P4): the rows of this document that came from lessons (waiting, applied in this document, or applied earlier and still
@@ -1851,7 +1878,8 @@ class Builder:
             elif now["state"] != "retired":
                 final[about["item"]] = {**now, "state": "retired"}
                 said = "rejected: " + clip(rec["reason"], 190) if rec.get("reason") else "rejected"
-                final[about["item"]]["beside"] = [*now.get("beside", []), {"label": "Decision", "text": said, "input": inp.sha256, "id": rec["id"]}]
+                final[about["item"]]["beside"] = [*now.get("beside", []), {"label": "Decision", "text": said, "input": inp.sha256, "id": rec["id"]},
+                                                 *([self.decided_row(self.maker_of(rec, entry), mark)] if entry else [])]
             after = final[about["item"]]["state"]
             if row is not None and (rec["decision"] == "reject" or after != before):
                 del self.proposed[row["id"]]

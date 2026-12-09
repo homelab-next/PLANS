@@ -209,6 +209,43 @@ class Delegated(Base5):
         self.assertEqual(plain["items"], data["items"])
 
 
+class Wording(Base5):
+    """Wherever PLANS words who decided, a decision that counted under an entry reads as the maker, the role and the entry; a person's reads as before."""
+
+    def setUp(self):
+        super().setUp()
+        self.learn, self.doc = lesson_doc(self.d, [("PRP-0001", self.texts[1], "plan-first", self.t2["id"])])
+        self.item = self.doc["items"][0]
+        self.list, self.level, self.sha = authority(self.d, kind="step", change="plan-first")
+
+    def test_a_delegates_step_says_who_decided_in_the_because_and_beside_it(self):
+        dec = delegate(self.d, self.item, self.sha)
+        data, _ = self.cycle2(self.learn, self.list, self.level, dec)
+        [step] = [i for i in k.steps(data) if i["text"].startswith("Plan first")]
+        self.assertIn(f"says done: model:helper, as loop-manager, took the lesson PRP-0001 of LEARN_20261216T090000Z.md under ACT-01 at level routine, which asks for it before {self.t2['id']}", step["because"])
+        self.assertNotIn("a person took", step["because"])
+        [row] = [b for b in step["beside"] if b["label"] == "Decided by"]
+        self.assertEqual((row["text"], row["id"]), ("model:helper, as loop-manager, under ACT-01 at level routine", "dec-d"))
+
+    def test_a_persons_step_reads_as_before_byte_for_byte(self):
+        data, _ = self.cycle2(self.learn, decision(self.d, self.item, ident="dec-p", by=PERSON))
+        [step] = [i for i in k.steps(data) if i["text"].startswith("Plan first")]
+        self.assertEqual(step["because"], f"do it next, if no outcome beside it says done: a person took the lesson PRP-0001 of LEARN_20261216T090000Z.md, which asks for it before {self.t2['id']}")
+        self.assertEqual([b for b in step.get("beside", []) if b["label"] == "Decided by"], [])
+
+    def test_a_delegates_reject_says_who_too(self):
+        dec = delegate(self.d, self.item, self.sha).read_text(encoding="utf-8").replace('decision = "accept"', 'decision = "reject"\nreason = "No."')
+        listed, level, sha = authority(self.d, "either", kind="step", change="plan-first")
+        text = listed.read_text(encoding="utf-8").replace('"decision": "accept"', '"decision": "either"')
+        listed.write_text(text, encoding="utf-8")
+        sha = inputs.read_input(listed).sha256
+        path = write(self.d, "dec-r.toml", dec.replace(self.sha, sha).replace("dec-d", "dec-r"))
+        data, _ = self.cycle2(self.learn, listed, level, path)
+        rejected = [i for i in data["items"] if i["state"] == "retired" and i["text"].startswith("Plan first")]
+        self.assertEqual(len(rejected), 1)
+        self.assertIn("model:helper, as loop-manager, under ACT-01 at level routine", [b["text"] for b in rejected[0]["beside"] if b["label"] == "Decided by"])
+
+
 class Superseding(Base5):
     def test_a_step_a_decision_made_is_not_carried_by_a_plan_that_supersedes_when_its_goal_is_gone_and_is_said_under_not_carried(self):
         """A plan that supersedes carries nothing verbatim: a step planned first on a delegate's accept, whose goal no GOALS document now names, rests on the
