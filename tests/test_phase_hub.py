@@ -176,6 +176,11 @@ class Kit(unittest.TestCase):
                      "a-catalogue-is-an-input", "phase-help-works"):
             self.assertIn(rule, [r.name for r in results if r.ok and "not run" not in r.detail])         # E1, E8: run, and passed
         self.assertTrue(all("not run" not in r.detail for r in results if r.name in ("supersede-lists-what-it-left-out", "changes-are-exact")))
+        for rule in ("a-delegates-decision-counts-under-an-entry-at-the-level-in-force", "a-delegates-decision-below-the-level-counts-for-nothing",   # revision 6: run, and passed
+                     "a-restraint-overrides-an-action", "a-list-no-person-issued-counts-for-nothing", "a-persons-decision-counts-whatever-the-list-says"):
+            self.assertIn(rule, [r.name for r in results if r.ok and "not run" not in r.detail])
+        [same] = [r for r in results if r.name == "rows-about-the-same-item-are-named-beside-each-other"]        # PLANS's rows have no `item` (they are new items): the kit finds nothing to name
+        self.assertTrue(same.ok, same)
 
     def test_the_kit_rule_a_saved_answer_replays_exactly_is_run_with_ask_words_and_passes(self):
         if k.hub_lint() is None:
@@ -222,9 +227,9 @@ class Registry(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual([n for n in notes if "screen" not in n], [])        # no kind or schema the registry lacks; the length is only ever reported
 
-    def test_describe_says_part_17_revision_5_patch_2_and_what_17_7_asks_for_phase(self):
+    def test_describe_says_part_17_revision_6_patch_0_and_what_17_7_asks_for_phase(self):
         said = describe.build()
-        self.assertEqual((said["part17_revision"], said["part17_patch"]), (5, 2))
+        self.assertEqual((said["part17_revision"], said["part17_patch"]), (6, 0))
         phase = said["phase"]
         self.assertEqual(phase["supersede"], {"option": "--supersede"})
         self.assertEqual(phase["siblings"], ["path"])

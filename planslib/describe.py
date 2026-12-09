@@ -69,6 +69,7 @@ TOOLS = (("describe", "describe"), ("find", "list"), ("gaps", "gaps"), ("get", "
 
 PHASE = {
     "inputs": ["phase-document", "record", "folder", "catalogue", "answer", "text"],
+    "decisions": "delegable",
     "item_kinds": ["step", "collection", "limit"],
     # whether an operator can do an item of the kind and write an outcome against it (17.9, E2): the registry's own flags
     "kinds": [{"kind": "step", "acts": True}, {"kind": "collection", "acts": True}, {"kind": "limit", "acts": False}],
@@ -94,7 +95,7 @@ PHASE = {
 
 def build():
     return {
-        "schema": contract.DESCRIBE, "contract": CONTRACT, "part17_revision": 5, "part17_patch": 2, "phase": dict(PHASE),
+        "schema": contract.DESCRIBE, "contract": CONTRACT, "part17_revision": 6, "part17_patch": 0, "phase": dict(PHASE),
         "library": TOKEN, "version": __version__,
         "title": "Rank and link planned work and print a plan: records, gaps and a plan document",
         "schemas": {name: dict(rule) for name, rule in SCHEMAS.items()},

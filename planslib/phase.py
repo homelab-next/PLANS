@@ -1,4 +1,4 @@
-"""`plans phase`: the phase-document contract (family contract part 17, revision 5, patch 2) applied to PLANS.
+"""`plans phase`: the phase-document contract (family contract part 17, revision 6, patch 0) applied to PLANS.
 
 PLANS is third in the main loop, after Strat2Task and GOALS. It is handed the goals and turns them into a course of action: one
 `step` for each library item that serves a goal (found by EXACT matching of the goal's `concerns` against the catalogue snapshots
@@ -49,6 +49,8 @@ HAND = "hand-written"
 LESSON_FROM = "lesson"
 TASK_ID = re.compile(r"T-[0-9]{2,}")
 PLAN_ID = re.compile(r"PLN-[0-9]{4,}")
+ALSO = "Also about this item"                       # revision 6: the `beside` label of a row that shares its item with another
+SAME_ITEM = "these concern the same item and may not all be wanted"
 LESSON = "lesson:"                                     # the detail of an item that came from a lesson addressed to this module (E1)
 WAIT_WORDS = re.compile(r"Add to the prerequisites of ([^\s:]+): (.+)", re.S)       # what LEARN writes for an issue of kind `missing`
 BEFORE_WORDS = re.compile(r"Plan first, before ([^\s:]+): (.+)", re.S)              # ... for an issue of kind `blocked`
@@ -155,7 +157,7 @@ class Ctx:
             row["noun"] = noun
         self.unused.append(row)
 
-    def gap(self, ident, text, closes, whom, question=None, carried=False, like=None):
+    def gap(self, ident, text, closes, whom, question=None, carried=False, like=None, items=None):
         """A gap. `like=(key, item, many)` says it is the same gap for other items too (a goal with no measure): where two or more are made
         they are ONE gap `GAP-<key>` with `items`, in the words `many` (E5 (b)); one alone keeps its own ID and its own words."""
         row = {"id": ident[:99], "text": clip(text, 250), "closes": clip(closes, 160), "for": whom}
@@ -163,6 +165,8 @@ class Ctx:
             row["question"] = question
         if carried:
             row["carried"] = True
+        if items:
+            row["items"] = sorted(items)
         if like:
             self.like.setdefault((like[0], row["closes"], whom, like[2]), {})[like[1]] = row
         self.gaps.setdefault(row["id"], row)
@@ -936,9 +940,11 @@ class Builder:
             return
         last = {}
         for inp, rec in self.loaded.records(records.DECISION):
-            if records.problems(rec, phasereg.default()) or library_of(rec["about"]["library"]) != TOKEN or not records.counts(rec)[0]:
+            if records.problems(rec, phasereg.default()) or library_of(rec["about"]["library"]) != TOKEN:
                 continue
             item = mine.get(rec["about"]["item"])
+            if item is None or not self.counted(rec, item["id"], None)[0]:
+                continue
             if item is None or rec["about"]["item_sha256"] != item["sha256"]:
                 continue
             key = (rec["made_at"], inp.sha256)
@@ -1326,7 +1332,8 @@ class Builder:
                                                         + (s.src.get("text", []) if s.kind == COLLECTION else [])))
             if s.released_from and s.released_from in self.decided_again:
                 inp, rec = self.decided_again[s.released_from]
-                causes[sid] = [{"kind": "decision", "input": inp.sha256, "id": rec["id"], "name": inp.name}]
+                entry = self.counted(rec, s.released_from, None)[2]
+                causes[sid] = [{"kind": "decision", "input": inp.sha256, "id": rec["id"], "name": inp.name}, *([self.entry_cause(rec, entry)] if entry else [])]
         for spec in self.rejected_again:
             ident = spec.id
             ctx.gap(f"GAP-rejected-{ident}", f"{ident} was rejected and its goal still names it: decide again",
@@ -1338,6 +1345,7 @@ class Builder:
         kept += self.kept_owner
         self.lessons_late(final, causes)
         self.decide(final, causes)
+        self.same_item(final)
         self.lanes(final, fresh)
         self.final, self.causes, self.kept, self.order_ids = final, causes, kept, order_ids
         self.fresh = fresh
@@ -1480,6 +1488,9 @@ class Builder:
         becomes a step or a limit is made a spec here (it is ranked and numbered with the rest); the rest is made in `lessons_late`."""
         ctx, reg = self.ctx, phasereg.default()
         self.numbering()
+        for schema in (records.ACTIONS, records.LEVEL):            # revision 6: a list and a level are read for the rule of `counts`, never `unused`
+            for ainp, _ in self.loaded.records(schema):
+                self.used.add(ainp.sha256)
         found = list(phasedoc._lessons_for(TOKEN, list(self.loaded._all()), reg))
         attention = [c for c in found if phasedoc.asks_of(c[1]) == "attention"]    # 5.2 H1: only `asks: change` is put up for a decision
         found = [c for c in found if phasedoc.asks_of(c[1]) != "attention"]
@@ -1544,11 +1555,13 @@ class Builder:
             if (lib, about["item"]) in noted and lib != TOKEN and rec["id"] not in twice and (lib, about["item"]) not in by_lesson:
                 self.lesson_consumed.add(dinp.sha256)    # a decision about an item that asks for attention changes nothing
                 self.used.add(dinp.sha256)
-                if not records.counts(rec)[0]:
-                    ctx.skip(dinp, "counts for nothing: " + records.counts(rec)[1], False)
+                ok, why, entry = self.counted(rec, None, None)
+                if not ok:
+                    ctx.skip(dinp, "counts for nothing: " + why, False)
                     ctx.read.append({**mark, "effect": "counts-for-nothing"})
                 else:
-                    ctx.read.append({**mark, "effect": "nothing-to-change" if about["item_sha256"] in noted[(lib, about["item"])] else "stale"})
+                    ctx.read.append({**mark, **self.under_of(rec, entry),
+                                     "effect": "nothing-to-change" if about["item_sha256"] in noted[(lib, about["item"])] else "stale"})
             elif rec["id"] in twice and ((lib, about["item"]) in by_lesson or (lib == TOKEN and about["item"] in by_own)):
                 self.lesson_consumed.add(dinp.sha256)    # its ID is also another record's: neither is used (said by `decide`)
             elif lib is not None and lib != TOKEN and (lib, about["item"]) in by_lesson:
@@ -1601,13 +1614,13 @@ class Builder:
         """One decision of a person about a lesson, in the order they were made (E1 (c), (d))."""
         ctx = self.ctx
         mark = {"kind": "decision", "input": dinp.sha256, "id": rec["id"]}
-        ok, why = records.counts(rec)
+        ok, why, entry = self.counted(rec, None, self.lesson_change(lesson), (lesson.get("item") or {}).get("kind"))
         self.used.add(dinp.sha256)
         if not ok:
             ctx.skip(dinp, "counts for nothing: " + why, False)
             ctx.read.append({**mark, "effect": "counts-for-nothing"})
             return
-        self.used.add(dinp.sha256)
+        mark = {**mark, **self.under_of(rec, entry)}
         before, accept = lesson["st"], rec["decision"] == "accept"
         effect = "nothing-to-change"
         if before == "proposed":
@@ -1623,8 +1636,45 @@ class Builder:
             effect = "stale"
         if lesson["st"] != before:
             effect = "applied"
-            lesson["by"] = {**mark, "name": dinp.name}
+            lesson["by"] = {"kind": "decision", "input": dinp.sha256, "id": rec["id"], "name": dinp.name}
+            lesson["under"] = self.entry_cause(rec, entry) if entry else None
         ctx.read.append({**mark, "effect": effect})
+
+    # -- revision 6: which decisions count. The one rule is the spine's `records.counts`; nothing here decides.
+    def counted(self, rec, item_id, change, kind=None):
+        """(counts, why, the list's entry or None) for a decision, by the spine's rule, given the kind of the item of this document the row is or changes
+        (`kind`, else the kind of the earlier item `item_id`; None where there is none) and the lesson's `Change` word (or None)."""
+        item = self.old_items.get(item_id) if item_id else None
+        return records.counts(rec, {"library": TOKEN, "kind": kind or (item["kind"] if item else None), "change": change}, self.loaded)
+
+    @staticmethod
+    def under_of(rec, entry):
+        """The `under` of a `read` row: only a decision that counts because of an entry of a list has one."""
+        return {"under": {"entry": entry["id"], "level": rec["under"]["level"]}} if entry else {}
+
+    def entry_cause(self, rec, entry):
+        """The list and the entry a delegate's decision was made under, as a cause row for `also`."""
+        sha = rec["under"]["actions_sha256"]
+        named = next((i for i in self.loaded._all() if i.sha256 == sha), None)
+        return {"kind": "record", "input": sha, "id": entry["id"], **({"name": named.name} if named is not None else {})}
+
+    def lesson_item(self, lesson):
+        """The ID of the item of this document that a lesson concerns, or None: the step its wording names, else the item its `concerns` names
+        (`plans:<ID>`), else the item of its `About` row."""
+        if lesson.get("step"):
+            return lesson["step"]
+        it = lesson["it"]
+        for entry in it.get("concerns") or []:
+            if isinstance(entry, str) and entry.split(":", 1)[0] == TOKEN and entry.split(":", 1)[-1] in self.old_items:
+                return entry.split(":", 1)[-1]
+        for row in it.get("shown") or []:
+            if isinstance(row, dict) and row.get("label") == "About" and row.get("text") in self.old_items:
+                return row["text"]
+        return None
+
+    @staticmethod
+    def lesson_change(lesson):
+        return next((r.get("text") for r in lesson["it"].get("shown") or [] if isinstance(r, dict) and r.get("label") == "Change"), None)
 
     def proposed_item(self, lesson):
         """The item a lesson is while it waits for a person: a limit for a prerequisite, else a step; state `proposed`."""
@@ -1655,7 +1705,7 @@ class Builder:
             spec.rests = rests
             for field in ("text", "rests_on", "detail"):
                 spec.because_of(field, cause_row)
-            self.note_wait(lesson["text"], lesson["by"] and [lesson["by"], cause_row])
+            self.note_wait(lesson["text"], lesson["by"] and [lesson["by"], cause_row, *([lesson["under"]] if lesson.get("under") else [])])
         else:
             step = self.old_items[lesson["step"]]
             gid = goal_of(step)
@@ -1668,7 +1718,7 @@ class Builder:
         spec.fixed_id = lesson["id"]
         self.specs.append(spec)
         if lesson["by"] is not None:
-            self.lesson_pending[lesson["key"]] = [lesson["by"], cause_row]       # the decision is the cause; the lesson is in `also`
+            self.lesson_pending[lesson["key"]] = [lesson["by"], cause_row, *([lesson["under"]] if lesson.get("under") else [])]   # the decision is the cause; the lesson (and the list entry a delegate's decision was made under) are in `also`
 
     def lessons_late(self, final, causes):
         """The lessons that stay proposed or are rejected, as items and rows, and what an earlier document held about them. A proposal of
@@ -1720,6 +1770,32 @@ class Builder:
                 final[ident]["sha256"] = phasedoc.item_sha256(final[ident])
                 causes[ident] = [by, self.lesson_cause(lesson)]
 
+    def same_item(self, final):
+        """Revision 6: two or more of this module's rows that came from lessons (waiting, or applied in this document) and concern the same item each
+        carry a `beside` row `Also about this item` naming the others (ID and text), and the document holds ONE gap for a person with their IDs. Nothing
+        is chosen between them and deciding one does not decide the other."""
+        about = {}
+        for lesson in self.lessons:
+            ident, item = lesson.get("id"), self.lesson_item(lesson)
+            if ident in final and item is not None and (lesson["st"] == "proposed" or lesson["done"] == "applied"):
+                about.setdefault(item, []).append(lesson)
+        about = {item: rows for item, rows in about.items() if len(rows) > 1}
+        ours = {lesson["id"] for lesson in self.lessons if lesson.get("id") in final}
+        for ident in ours:                               # what an earlier document said is said again from what is handed in now
+            kept = [r for r in final[ident].get("beside", []) if r.get("label") != ALSO]
+            if kept != final[ident].get("beside", []):
+                final[ident] = {**final[ident], **({"beside": kept} if kept else {})}
+                if not kept:
+                    final[ident].pop("beside", None)
+        for rows in about.values():
+            for lesson in rows:
+                named = [{"label": ALSO, "text": self.ctx.text(f"{o['id']}: {final[o['id']]['text']}", lesson["inp"].name, 200),
+                          "input": o["inp"].sha256, "id": o["it"]["id"]} for o in rows if o is not lesson]
+                final[lesson["id"]] = {**final[lesson["id"]], "beside": [*final[lesson["id"]].get("beside", []), *named]}
+        if about:
+            ids = sorted(l["id"] for rows in about.values() for l in rows)
+            self.ctx.gap("GAP-same-item", SAME_ITEM, "decide which of them is wanted, if more than one: deciding one does not decide the other", "person", items=ids)
+
     def new_id(self, kind, used):
         prefix = PREFIX[kind]
         self.top[prefix] += 1
@@ -1747,10 +1823,12 @@ class Builder:
                 continue
             self.used.add(inp.sha256)
             mark = {"kind": "decision", "input": inp.sha256, "id": rec["id"]}
-            if not records.counts(rec)[0]:
-                self.ctx.skip(inp, "counts for nothing: " + records.counts(rec)[1], False)
+            ok, why, entry = self.counted(rec, about["item"], None)
+            if not ok:
+                self.ctx.skip(inp, "counts for nothing: " + why, False)
                 self.ctx.read.append({**mark, "effect": "counts-for-nothing"})
                 continue
+            mark = {**mark, **self.under_of(rec, entry)}
             if about["item"] in self.decided_again and self.decided_again[about["item"]][1] is rec:
                 self.ctx.read.append({**mark, "effect": "applied"})        # the step is planned anew, under a new ID, because of this decision
                 continue
@@ -1772,7 +1850,8 @@ class Builder:
             if row is not None and (rec["decision"] == "reject" or after != before):
                 del self.proposed[row["id"]]
             if after != before:
-                causes[about["item"]] = [{**mark, "name": inp.name}]
+                causes[about["item"]] = [{"kind": "decision", "input": inp.sha256, "id": rec["id"], "name": inp.name},
+                                         *([self.entry_cause(rec, entry)] if entry else [])]
             self.ctx.read.append({**mark, "effect": "applied" if after != before else "nothing-to-change"})
 
     def data(self):

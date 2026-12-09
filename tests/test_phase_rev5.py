@@ -178,7 +178,7 @@ class Deciding(Base5):
             self.assertEqual(dict(read_of(data, "lesson"))["PRP-0001"], "proposed")
             self.assertIn("PRP-0001", [r["cause"]["id"] for r in data["proposed"]])
             self.assertEqual(data["changes"], [])
-            self.assertEqual([u for u in data["unused"] if u["name"] == "dec-m.toml"], [{"name": "dec-m.toml", "why": "counts for nothing: a decision counts only when a person made it", "fault": False}])
+            self.assertEqual([u for u in data["unused"] if u["name"] == "dec-m.toml"], [{"name": "dec-m.toml", "why": "counts for nothing: no list of authorized actions was handed in", "fault": False}])
 
     def test_a_decision_whose_hash_is_not_the_lessons_is_stale_and_changes_nothing(self):
         dec = decision(self.d, self.items["PRP-0001"], sha="0" * 64, ident="dec-s")
