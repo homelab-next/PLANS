@@ -391,3 +391,7 @@ closes `decide which of them is wanted; deciding one does not decide the other`,
 under one label: `Scored (step)` and `Scored (measure <ID>)` (`Scored (measure)` where the ID would not fit the 40 characters a label holds). Every other `beside` or
 `shown` label PLANS prints is either one row per label or (`Outcome`, `Issue`) one row per record, each with its own `id` and `input`; `Route` rows each name their kind of data.
 The shipped GOALS and Strat2Task example copies were taken again from GOALS 65d87b6 (its `documents`, `upstream`, ledger and LEARN example), Strat2Task being at 745667e.
+
+## Version 0.2.3
+
+A measure's score row is always labelled `Scored (measure)` and its text starts with the measure's ID (`credential-store-reads: not-met`), so a long ID is no longer lost from the label; a step's own score is `Scored (step)`; the examples are made again.

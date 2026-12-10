@@ -243,7 +243,7 @@ class WhereWeAre(Base):
         ledger = write(self.d, "ledger.toml", 'schema = "eval-ledger/1"\nguide = "' + "0" * 64 + '"\n[[row]]\nrow = "ROW-x-m-one"\nitem = "m-one"\nscore = "partly"\n')
         _, data, *_ = self.second(ledger)
         step = k.by_detail(data, "GOAL-LOE-0001-E-01", "measure:m-one")
-        self.assertEqual([(b["label"], b["text"], b["id"]) for b in step["beside"]], [("Scored (measure m-one)", "partly", "ROW-x-m-one")])
+        self.assertEqual([(b["label"], b["text"], b["id"]) for b in step["beside"]], [("Scored (measure)", "m-one: partly", "ROW-x-m-one")])
         self.assertEqual(data["changes"], [])
 
     def test_a_steps_own_score_and_its_measures_score_are_labelled_by_what_each_is_about(self):
@@ -252,7 +252,22 @@ class WhereWeAre(Base):
                        + '"\nscore = "done"\n[[row]]\nrow = "ROW-measure"\nitem = "m-one"\nscore = "not-met"\n')
         _, data, *_ = self.second(ledger)
         now = k.by_detail(data, "GOAL-LOE-0001-E-01", "measure:m-one")
-        self.assertEqual([(b["label"], b["text"]) for b in now["beside"]], [("Scored (step)", "done"), ("Scored (measure m-one)", "not-met")])
+        self.assertEqual([(b["label"], b["text"]) for b in now["beside"]], [("Scored (step)", "done"), ("Scored (measure)", "m-one: not-met")])
+
+    def test_the_label_is_always_plain_and_the_measures_id_starts_its_text_however_long_the_id_is(self):
+        long_id = "credential-store-reads-per-standard-account-weekly"
+        g = self.goals([{"id": "GOAL-LOE-0001-E-01", "concerns": ["hunt:T1"], "measure": k.measure(long_id)}])
+        _, first, *_ = self.phase(g, self.cat)
+        step = k.by_detail(first, "GOAL-LOE-0001-E-01", "measure:" + long_id)
+        ledger = write(self.d, "ledger.toml", 'schema = "eval-ledger/1"\nguide = "' + "0" * 64 + '"\n[[row]]\nrow = "ROW-own"\nitem = "' + step["id"]
+                       + '"\nscore = "done"\n[[row]]\nrow = "ROW-measure"\nitem = "' + long_id + '"\nscore = "not-met"\n')
+        first_file = write(self.d, "PLANS_20261214T090000Z.md", phasedoc.render(first))
+        _, data, text, _ = self.phase(first_file, g, self.cat, ledger, at=k.T2)
+        now = k.by_detail(data, "GOAL-LOE-0001-E-01", "measure:" + long_id)
+        self.assertEqual([(b["label"], b["text"]) for b in now["beside"]], [("Scored (step)", "done"), ("Scored (measure)", long_id + ": not-met")])
+        doc = write(self.d, "PLANS_20261221T090000Z.md", text)
+        self.assertEqual(phasedoc.check(str(doc), [str(g), str(self.cat), str(first_file), str(ledger)]), ([], []))
+        k.hub_check(self, text, [g, self.cat, first_file, ledger], name=doc.name)         # and HUB's independent checker (alone and with the inputs)
 
     def test_an_outcome_for_no_step_goes_to_eval(self):
         out = k.outcome(self.d, {"id": "STEP-9999", "sha256": "1" * 64})

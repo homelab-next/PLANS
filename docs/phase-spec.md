@@ -101,7 +101,7 @@ A plan revises one earlier plan or supersedes one, never both. It may incorporat
 
 | Kind | ID | What it is |
 |---|---|---|
-| `step` | `STEP-` + four digits, kept across cycles | one thing to do toward a goal. Same step while it serves the same goal by the same library item. Fields: `group` (the goal's heading), `concerns` (the library item, and the goal's subject words), `shown` rows `Module`, `Role`, `Order`, `Deferred by`; `beside` rows `Outcome`, `Scored (step)` / `Scored (measure <ID>)`, `Route`, `Decision`; `lane` |
+| `step` | `STEP-` + four digits, kept across cycles | one thing to do toward a goal. Same step while it serves the same goal by the same library item. Fields: `group` (the goal's heading), `concerns` (the library item, and the goal's subject words), `shown` rows `Module`, `Role`, `Order`, `Deferred by`; `beside` rows `Outcome`, `Scored (step)` / `Scored (measure)` (the measure's ID starts its text), `Route`, `Decision`; `lane` |
 | `collection` | `COL-` + four digits | a question to answer from a source: for a goal that names data PATH can reach |
 | `limit` | `LIM-` + four digits | a limit or consideration in force |
 

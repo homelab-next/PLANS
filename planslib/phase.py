@@ -844,10 +844,10 @@ class Builder:
                 if row["item"] == spec.id or (spec.key.startswith("measure:") and measure and row["item"] == measure["id"]):
                     score = row.get("score")
                     if isinstance(score, (str, int)) and not isinstance(score, bool):
-                        about = "step"                  # the step's own score and its measure's are two rows: each label says whose (a label holds 40 characters)
+                        about, shown = "step", str(score)   # the step's own score and its measure's are two rows: the label says whose, and is always plain (a label holds 40 characters)
                         if row["item"] != spec.id:
-                            about = f"measure {measure['id']}" if len(f"Scored (measure {measure['id']})") <= 40 else "measure"
-                        spec.beside.append({"label": f"Scored ({about})", "text": clip(str(score), 380), "input": inp.sha256, "id": cite})
+                            about, shown = "measure", f"{measure['id']}: {score}"       # the measure's id starts the text, however long it is
+                        spec.beside.append({"label": f"Scored ({about})", "text": clip(shown, 380), "input": inp.sha256, "id": cite})
                         self.used.add(inp.sha256)
         for spec in specs:
             if spec.kind == STEP and spec.goal in self.goals:
