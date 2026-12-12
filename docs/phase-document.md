@@ -20,7 +20,7 @@ The common keys are `id`, `kind`, `text` (one line, `carried: true`), `state`, `
 (an item of another module's document addressed to `plans`, see "Lessons") is a `step`, or a `limit` where the lesson is a prerequisite, with
 `state: proposed`, `detail` `lesson:<library>:<its ID>:<12 hex digits of its hash>` and no goal. The registry
 (`planslib/spine/data/registry.toml`, entry `plans`) is HUB's, unchanged: it holds all of the above, and the record schema `plans-limits/1`
-(revision 4, D2). Nothing is added to it here. `describe` says `part17_revision: 5`, `part17_patch: 1` and, under `phase.kinds`, `{kind, acts}`
+(revision 4, D2). Nothing is added to it here. `describe` says `part17_revision: 6`, `part17_patch: 2` and, under `phase.kinds`, `{kind, acts}`
 for each item kind: a `step` and a `collection` are things an operator does and writes an outcome against (`acts: true`), a `limit` is not
 (`acts: false`); the flags are the registry's.
 
