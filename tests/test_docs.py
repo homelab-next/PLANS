@@ -1,4 +1,4 @@
-"""Every command the README shows runs, and says what it says it does; the README names no path of a machine; the repository
+"""Every command the README and docs/usage.md show runs, and says what it says it does; the README names no path of a machine; the repository
 holds no private data."""
 import re
 import shlex
@@ -9,7 +9,7 @@ from .support import REPO, run
 
 
 def commands():
-    text = (REPO / "README.md").read_text(encoding="utf-8")
+    text = "\n".join((REPO / name).read_text(encoding="utf-8") for name in ("README.md", "docs/usage.md"))
     for block in re.findall(r"```sh\n(.*?)```", text, re.S):
         for line in block.splitlines():
             if line.startswith("plans "):
