@@ -60,3 +60,5 @@ It is the third phase of the loop that HUB runs, after Strat2Task and GOALS. It 
 - `docs/context.md`: the private overlay; `docs/testing.md`: the tests
 
 Tests: `python3 -m unittest discover -t . -s tests`
+
+Before a push: `tools/check` (leak scan, copies, the suite); `tools/install-prepush-hook.sh` runs it on every push.
